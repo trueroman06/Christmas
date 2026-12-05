@@ -1,0 +1,91 @@
+.santa-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(9, 18, 36, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vw, 28px);
+}
+
+.snowfall-over-blur {
+  z-index: 31;
+}
+
+.santa-modal-card {
+  position: relative;
+  z-index: 32;
+  width: 100%;
+  max-width: clamp(320px, 92vw, 500px);
+  max-height: min(86dvh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--milk-bg);
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--milk-border);
+  box-shadow: var(--shadow-window);
+  padding-top: 48px;
+  padding-bottom: 14px;
+}
+
+/* Внутренняя область прокрутки — скроллбар короче высоты окна и не касается углов */
+.santa-modal-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 4px 6px 6px 0;
+  padding: 2px 16px 8px 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--milk-border) transparent;
+}
+
+.santa-modal-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.santa-modal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 10px 0;
+}
+
+.santa-modal-scroll::-webkit-scrollbar-thumb {
+  background: var(--milk-border);
+  border-radius: 999px;
+}
+
+.santa-modal-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--gingerbread-soft);
+}
+
+.santa-modal-content {
+  width: 100%;
+}
+
+.modal-close-circle {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--milk-border);
+  background: var(--milk-card-dark);
+  color: var(--text-dark);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  z-index: 5;
+}
+
+.modal-close-circle:hover {
+  background: var(--holly-red);
+  border-color: var(--holly-red);
+  color: var(--text-light);
+}
+

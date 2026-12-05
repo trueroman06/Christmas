@@ -1,0 +1,60 @@
+.santa-btn {
+  width: 100%;
+  padding: 13px 18px;
+  border-radius: var(--radius-md);
+  border: none;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.2s ease, opacity 0.2s ease;
+  box-shadow: var(--shadow-btn);
+}
+
+.santa-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.santa-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.santa-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.santa-btn--red {
+  background: var(--holly-red);
+  color: var(--text-light);
+}
+
+.santa-btn--red:hover:not(:disabled) {
+  background: var(--holly-red-dark);
+}
+
+.santa-btn--green {
+  background: var(--holly-green);
+  color: var(--text-light);
+}
+
+.santa-btn--green:hover:not(:disabled) {
+  background: var(--holly-green-dark);
+}
+
+.santa-btn--cream {
+  background: var(--milk-card-dark);
+  color: var(--text-dark);
+  border: 2px solid var(--milk-border);
+}
+
+.santa-btn--cream:hover:not(:disabled) {
+  background: #e5d2b0;
+  border-color: #c8b087;
+}
+
+.santa-btn--ghost {
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+  border: 1.5px solid var(--milk-border);
+}

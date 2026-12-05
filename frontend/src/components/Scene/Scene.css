@@ -1,0 +1,107 @@
+.santa-scene {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.sky-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 52%, var(--sky-bottom) 100%);
+  z-index: 0;
+}
+
+.sky-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 10%, #fffbeb 90%, transparent),
+    radial-gradient(2px 2px at 38% 7%, #ffffff 90%, transparent),
+    radial-gradient(1.5px 1.5px at 62% 14%, #fffbeb 90%, transparent),
+    radial-gradient(2px 2px at 84% 8%, #ffffff 90%, transparent),
+    radial-gradient(1.5px 1.5px at 52% 22%, #ffffff 90%, transparent);
+}
+
+/* Убывающий месяц слева сверху */
+.waning-crescent {
+  position: absolute;
+  top: 22px;
+  left: 24px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  box-shadow: -11px 4px 0 0 var(--moon-color);
+  filter: drop-shadow(0 0 12px rgba(253, 230, 138, 0.55));
+  transform: rotate(-16deg);
+}
+
+.sleigh-canvas {
+  position: absolute;
+  top: clamp(10px, 4.5vh, 44px);
+  left: 0;
+  width: 100%;
+  height: clamp(98px, 17vw, 186px);
+  z-index: 5;
+}
+
+@media (max-width: 599px) {
+  .sleigh-canvas {
+    top: clamp(55px, 8vh, 72px);
+  }
+}
+
+.top-clouds {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  width: max(100%, 860px);
+  height: clamp(136px, 22vh, 216px);
+  z-index: 1;
+  display: block;
+  transform: translateX(-50%);
+}
+
+/* Уменьшенная стена из ёлок */
+.pine-wall {
+  position: absolute;
+  bottom: 0;
+  left: -3%;
+  width: 106%;
+  height: 19%;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+}
+
+.pine {
+  flex: 1 0 5.5%;
+  min-width: 42px;
+  height: 82%;
+  margin-left: -12px;
+  background: linear-gradient(180deg, #1d633e 0%, #0f3822 100%);
+  clip-path: polygon(
+    50% 0%,
+    18% 35%,
+    32% 35%,
+    10% 66%,
+    26% 66%,
+    2% 100%,
+    98% 100%,
+    74% 66%,
+    90% 66%,
+    68% 35%,
+    82% 35%
+  );
+}
+
+.pine--1 {
+  height: 96%;
+  background: linear-gradient(180deg, #25774b 0%, #14492d 100%);
+}
+
+.pine--2 {
+  height: 68%;
+  background: linear-gradient(180deg, #164e30 0%, #0b2b1a 100%);
+}

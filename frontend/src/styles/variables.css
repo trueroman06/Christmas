@@ -1,0 +1,32 @@
+:root {
+  /* Небо и ночь */
+  --sky-top: #091326;
+  --sky-mid: #132747;
+  --sky-bottom: #203d66;
+  --moon-color: #fde68a;
+
+  /* Молочно-бежевая палитра, имбирный пряник и остролист */
+  --milk-bg: #fbf6ec;
+  --milk-card-dark: #efe2ca;
+  --milk-border: #d8c5a5;
+  --gingerbread: #7c3f1d;
+  --gingerbread-dark: #572910;
+  --gingerbread-soft: #96522c;
+  --holly-green: #1e5f3d;
+  --holly-green-dark: #134129;
+  --holly-red: #c02837;
+  --holly-red-dark: #961b27;
+  --gold-accent: #e8b949;
+
+  /* Текст */
+  --text-dark: var(--gingerbread);
+  --text-muted: var(--gingerbread-soft);
+  --text-light: #fffaf2;
+
+  /* Скругления и тени */
+  --radius-lg: 26px;
+  --radius-md: 16px;
+  --radius-sm: 12px;
+  --shadow-window: 0 16px 40px rgba(6, 12, 24, 0.45);
+  --shadow-btn: 0 4px 12px rgba(87, 41, 16, 0.14);
+}
