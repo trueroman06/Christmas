@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import './Snowfall.css';
 
-export default function Snowfall({ layerClass = '' }) {
+export default function Snowfall({ layerClass = '', fromTop = false }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -14,19 +14,24 @@ export default function Snowfall({ layerClass = '' }) {
     let h = (canvas.height = window.innerHeight);
 
     const count = w < 520 ? 64 : 110;
+    const fallEnd = () => fromTop ? h + 6 : h * 0.9;
 
-    // Старт снежинок под нижней кромкой облаков (верхняя треть экрана)
-    const getSpawnY = (randomInitial = false) => {
+    const getSpawnY = (initialIndex) => {
+      if (fromTop) {
+        return initialIndex === undefined
+          ? -6 - Math.random() * 12
+          : ((initialIndex + Math.random()) / count) * h;
+      }
       const cloudBottom = h * 0.28;
-      if (randomInitial) {
+      if (initialIndex !== undefined) {
         return cloudBottom + Math.random() * (h * 0.62);
       }
       return cloudBottom + Math.random() * (h * 0.035);
     };
 
-    const createFlake = (randomInitial = false) => ({
+    const createFlake = (index) => ({
       x: Math.random() * w,
-      y: getSpawnY(randomInitial),
+      y: getSpawnY(index),
       r: 1.5 + Math.random() * 2.4,
       vy: 0.24 + Math.random() * 0.42,
       vx: (Math.random() - 0.5) * 0.25,
@@ -34,7 +39,7 @@ export default function Snowfall({ layerClass = '' }) {
       alpha: 0.55 + Math.random() * 0.4,
     });
 
-    let flakes = Array.from({ length: count }, () => createFlake(true));
+    let flakes = Array.from({ length: count }, (_, index) => createFlake(index));
 
     const onResize = () => {
       const prevW = w;
@@ -42,13 +47,13 @@ export default function Snowfall({ layerClass = '' }) {
       w = canvas.width = window.innerWidth;
       h = canvas.height = window.innerHeight;
 
-      flakes = flakes.map((f) => {
+      flakes = flakes.map((f, index) => {
         const nextX = prevW ? (f.x / prevW) * w : Math.random() * w;
-        const nextY = prevH ? (f.y / prevH) * h : getSpawnY(true);
+        const nextY = prevH ? (f.y / prevH) * h : getSpawnY(index);
         return {
           ...f,
           x: nextX,
-          y: Math.max(h * 0.27, Math.min(nextY, h * 0.9)),
+          y: Math.max(fromTop ? -18 : h * 0.27, Math.min(nextY, fallEnd())),
         };
       });
     };
@@ -74,8 +79,8 @@ export default function Snowfall({ layerClass = '' }) {
           f.x = -6;
         }
 
-        if (f.y > h * 0.9) {
-          f.y = getSpawnY(false);
+        if (f.y > fallEnd()) {
+          f.y = getSpawnY();
           f.x = Math.random() * w;
         }
       }
@@ -88,7 +93,7 @@ export default function Snowfall({ layerClass = '' }) {
       cancelAnimationFrame(frameId);
       window.removeEventListener('resize', onResize);
     };
-  }, []);
+  }, [fromTop]);
 
   return <canvas ref={canvasRef} className={`snowfall-canvas ${layerClass}`} aria-hidden="true" />;
 }

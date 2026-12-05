@@ -37,76 +37,30 @@
   transform: rotate(-16deg);
 }
 
-/* Санта с 11 оленями: горизонтальный пролёт + волна */
-.sleigh-lane {
+.sleigh-canvas {
   position: absolute;
-  top: 5.5%;
+  top: clamp(10px, 4.5vh, 44px);
   left: 0;
   width: 100%;
+  height: clamp(98px, 17vw, 186px);
   z-index: 5;
 }
 
-.sleigh-wave-wrap {
-  display: inline-block;
-  animation: sleighLoop 22s linear infinite;
-  will-change: transform;
-}
-
-.sleigh-svg {
-  display: block;
-  width: clamp(250px, 36vw, 410px);
-  height: auto;
-  animation: sleighBob 3.2s ease-in-out infinite;
-}
-
-.bob-item {
-  animation: itemWave 1.6s ease-in-out infinite;
-  animation-delay: var(--delay, 0s);
-}
-
-@keyframes sleighLoop {
-  0% {
-    transform: translateX(-110%);
-  }
-  100% {
-    transform: translateX(105vw);
+@media (max-width: 599px) {
+  .sleigh-canvas {
+    top: clamp(55px, 8vh, 72px);
   }
 }
 
-@keyframes sleighBob {
-  0%,
-  100% {
-    transform: translateY(0px) rotate(-1.5deg);
-  }
-  50% {
-    transform: translateY(-9px) rotate(1.5deg);
-  }
-}
-
-@keyframes itemWave {
-  0%,
-  100% {
-    transform: translateY(-2.5px);
-  }
-  50% {
-    transform: translateY(2.5px);
-  }
-}
-
-/* Облака на всю ширину экрана в верхней трети */
 .top-clouds {
   position: absolute;
-  top: 12%;
-  left: 0;
-  width: 100%;
-  height: 21%;
+  top: 10%;
+  left: 50%;
+  width: max(100%, 860px);
+  height: clamp(136px, 22vh, 216px);
   z-index: 1;
-}
-
-.clouds-svg {
-  width: 100%;
-  height: 100%;
   display: block;
+  transform: translateX(-50%);
 }
 
 /* Уменьшенная стена из ёлок */

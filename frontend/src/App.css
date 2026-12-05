@@ -36,7 +36,7 @@
   border-radius: var(--radius-lg);
   border: 2px solid var(--milk-border);
   box-shadow: var(--shadow-window);
-  padding: clamp(22px, 3.2vw, 30px) clamp(16px, 3.5vw, 24px) clamp(20px, 3vw, 26px);
+  padding: clamp(36px, 4vw, 42px) clamp(16px, 3.5vw, 24px) clamp(20px, 3vw, 26px);
   text-align: center;
 }
 
@@ -68,4 +68,153 @@
 .chats-placeholder__desc {
   color: var(--text-muted);
   line-height: 1.45;
+}
+.demo-note {
+  margin-top: 12px;
+  font-size: .78rem;
+  color: var(--text-muted);
+}
+
+.home-center-stage {
+  overflow-y: auto;
+}
+
+.flow-stack,
+.flow-item {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.flow-stack h2,
+.flow-info h3 {
+  color: var(--gingerbread);
+}
+
+.flow-item {
+  border: 1px solid var(--milk-border);
+  border-radius: var(--radius-md);
+  padding: 10px;
+}
+
+.flow-item legend {
+  padding-inline: 5px;
+  font-weight: 700;
+}
+
+.flow-error,
+.flow-info {
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+.flow-error {
+  margin-top: 10px;
+  background: #fbe3de;
+  color: #79271f;
+}
+
+.flow-info {
+  background: var(--milk-card-dark);
+  font-size: .9rem;
+}
+
+.flow-list {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.flow-list li,
+.flow-member,
+.group-header-plaque,
+.acc-cell__body,
+.avatar-menu__header {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.flow-member,
+.flow-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-member img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.flow-details > summary {
+  width: 100%;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--gingerbread);
+}
+
+.flow-details > :not(summary) {
+  margin-top: 10px;
+}
+
+.acc-cell__head {
+  display: list-item;
+}
+
+.chat-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px;
+  background: var(--milk-card-dark);
+  border-radius: var(--radius-md);
+}
+
+.chat-message {
+  align-self: flex-start;
+  max-width: 88%;
+  background: var(--milk-bg);
+  padding: 8px 10px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+
+.chat-message--mine {
+  align-self: flex-end;
+  background: #e2efdf;
+}
+
+.chat-message p,
+.acc-cell__body p {
+  white-space: pre-wrap;
+}
+
+.chat-message time {
+  font-size: .78rem;
+  color: var(--text-muted);
+}
+
+.share-row > .cg-label,
+.share-row input {
+  min-width: 0;
+}
+
+.group-item-top {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 380px) {
+  .join-code-bar {
+    flex-wrap: wrap;
+  }
+
+  .join-code-input {
+    flex-basis: 100%;
+  }
 }

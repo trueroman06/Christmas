@@ -1,292 +1,192 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '../Button/Button';
+import Invite from '../Exchange/Invite';
+import Exclusions from '../Exchange/Exclusions';
+import WishlistEditor, { WishlistDetails } from '../Exchange/Wishlist';
+import { formatBudget, formatDate } from '../../demo/exchange';
 import './ParticipantModal.css';
 
-export default function ParticipantModal({ group, onOpenChats }) {
-  const [isDrawn, setIsDrawn] = useState(group?.isDrawn || false);
-  const [editingSelf, setEditingSelf] = useState(false);
+const confirmations = {
+  draw: 'Запустить жеребьёвку? После запуска состав и исключения нельзя изменить.',
+  purchased: 'Подтвердить, что подарок куплен?',
+  received: 'Подтвердить, что подарок получен?',
+  reveal: 'Раскрыть имя твоего Тайного Санты и завершить участие?',
+  anonymous: 'Сохранить анонимность Тайного Санты и завершить участие?',
+  revealSelf: 'Показать своё имя только получателю твоего подарка?',
+  close: 'Закрыть группу? Участники смогут посмотреть результаты и переписку. Состав и данные обмена больше нельзя будет менять.',
+  delete: 'Удалить группу вместе с её вишлистами, результатами и перепиской у всех участников?',
+};
 
-  // Анкета текущего пользователя
-  const [aboutMe, setAboutMe] = useState('');
-  const [wishlist, setWishlist] = useState('');
-  const [antiWishlist, setAntiWishlist] = useState('');
-  const [savedNotice, setSavedNotice] = useState(false);
+export default function ParticipantModal({ group, onAction, onSaveWishlist, onGiftStatus, onReveal, onCloseGroup, onDeleteGroup, onOpenChats, onBack, onClearError,
+  demo = false, busy = false }) {
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const confirmation = useRef(null);
+  useEffect(() => {
+    if (confirm) confirmation.current?.focus();
+  }, [confirm]);
+  if (!group) return <p>Комната недоступна.</p>;
 
-  // Статусы подарков
-  const [giftSent, setGiftSent] = useState(false);
-  const [giftReceived, setGiftReceived] = useState(false);
+  const organizer = group.role === 'organizer';
+  const waiting = group.status === 'lobby' && !group.closed;
 
-  // Сворачиваемые ячейки подопечного
-  const [openCell, setOpenCell] = useState('wish'); // 'about' | 'wish' | 'anti' | null
+  function begin(action) {
+    onClearError();
+    setFeedback('');
+    setConfirm(action);
+  }
 
-  // Всплывающие списки для организатора
-  const [showMembersList, setShowMembersList] = useState(false);
-  const [showProgressList, setShowProgressList] = useState(false);
-
-  if (!group) return null;
-
-  const isOrganizer = group.role === 'organizer';
-
-  // Демо-данные подопечного после жеребьёвки (потом придут с GET /groups/:id/recipient)
-  const recipient = {
-    name: 'Мария К.',
-    avatar: '',
-    about: 'Люблю уютные вечера, настолки, книги и вкусный чай. Размер носков 38.',
-    wishlist: 'Тёплый плед, набор листового чая улун, красивая кружка или свеча с ароматом хвои.',
-    antiWishlist: 'Сладкое с орехами (аллергия), статуэтки-символы года и гели для душа.',
-  };
-
-  const handleSaveForm = (e) => {
-    e.preventDefault();
-    setSavedNotice(true);
-    setEditingSelf(false);
-    setTimeout(() => setSavedNotice(false), 2200);
-  };
-
-  // Общий блок анкеты о себе (бежевый темнее основного фона)
-  const renderSelfForm = () => (
-    <form className="darker-beige-box" onSubmit={handleSaveForm}>
-      <h3 className="box-heading">Моя анкета и вишлист</h3>
-
-      <label className="pm-label">
-        Информация о себе (размеры, увлечения)
-        <textarea
-          rows="2"
-          className="pm-textarea"
-          placeholder="Расскажи немного о себе..."
-          value={aboutMe}
-          onChange={(e) => setAboutMe(e.target.value)}
-        />
-      </label>
-
-      <label className="pm-label">
-        Вишлист (что хочется получить, ссылки)
-        <textarea
-          rows="2"
-          className="pm-textarea"
-          placeholder="Напиши идеи подарков..."
-          value={wishlist}
-          onChange={(e) => setWishlist(e.target.value)}
-        />
-      </label>
-
-      <label className="pm-label">
-        Что точно НЕ надо дарить
-        <textarea
-          rows="2"
-          className="pm-textarea"
-          placeholder="Аллергии, нелюбимые вещи..."
-          value={antiWishlist}
-          onChange={(e) => setAntiWishlist(e.target.value)}
-        />
-      </label>
-
-      <Button type="submit" variant="green">
-        Сохранить анкету
-      </Button>
-      {savedNotice && <span className="saved-ok">Анкета сохранена!</span>}
-    </form>
-  );
+  async function confirmAction() {
+    if (confirm === 'draw') {
+      if (!await onAction('draw')) return;
+      setFeedback('Жеребьёвка проведена.');
+    } else if (confirm === 'reveal' || confirm === 'anonymous') {
+      if (!onAction('finish', confirm)) return;
+    } else if (confirm === 'revealSelf') {
+      if (!await onReveal('self')) return;
+    } else if (confirm === 'close') {
+      if (!await onCloseGroup()) return;
+    } else if (confirm === 'delete') {
+      if (!await onDeleteGroup()) return;
+    } else {
+      if (!await onGiftStatus(confirm)) return;
+      setFeedback(confirm === 'purchased' ? 'Покупка подтверждена.' : 'Получение подтверждено.');
+    }
+    setConfirm('');
+  }
 
   return (
     <div className="participant-view">
-      {/* Верхняя табличка: название группы, даты и цена */}
+      <button className="text-link-btn" type="button" disabled={busy} onClick={onBack}>Мои группы</button>
       <div className="group-header-plaque">
-        <h2 className="group-header-plaque__title">{group.title}</h2>
+        <h2 id="room-title" className="group-header-plaque__title">{group.title}</h2>
+        <p>{organizer ? 'Организатор и участник' : 'Участник'}</p>
         <div className="group-header-plaque__meta">
-          <span>📅 Вручение: {group.giftDate || group.drawDate}</span>
-          <span>💰 Бюджет: {group.budget}</span>
+          <span>Жеребьёвка {formatDate(group.drawDate)}</span>
+          <span>Вручение {formatDate(group.giftDate)}</span>
+          <span>Бюджет {formatBudget(group)}</span>
         </div>
       </div>
+      <details className="members-strip-card flow-details">
+        <summary>Участники ({group.members.length})</summary>
+        <ul className="scrollable-popup-list flow-list">
+          {group.members.map(({ id, name, avatar }) => <li key={id} className="flow-member">
+            <span className="mini-avatar-circle" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : name.slice(0, 1)}</span>
+            {name}
+          </li>)}
+        </ul>
+      </details>
 
-      {/* РЕЖИМ ОРГАНИЗАТОРА ДО ЖЕРЕБЬЁВКИ */}
-      {isOrganizer && !isDrawn && (
-        <div className="org-pre-draw">
-          <div className="members-strip-card">
-            <span className="members-strip-label">
-              Участники ({group.members?.length || 0}) — нажми, чтобы открыть список:
-            </span>
-            <button
-              type="button"
-              className="members-icons-row"
-              onClick={() => setShowMembersList((v) => !v)}
-            >
-              {(group.members || []).map((m) => (
-                <span key={m.id} className="mini-avatar-circle" title={m.name}>
-                  {m.name.slice(0, 1)}
-                </span>
-              ))}
-              <span className="mini-avatar-more">▼</span>
-            </button>
+      {group.closed && <p className="flow-info">{group.historyRevision
+        ? 'Группа закрыта после удаления аккаунта участника. Комната доступна для просмотра.'
+        : 'Организатор закрыл группу. Комната доступна для просмотра.'}</p>}
 
-            {showMembersList && (
-              <div className="scrollable-popup-list">
-                {(group.members || []).map((m) => (
-                  <div key={m.id} className="popup-member-row">
-                    <span className="mini-avatar-circle">{m.name.slice(0, 1)}</span>
-                    <span>{m.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+      {group.status === 'cancelled' ? <p className="flow-info">Обмен отменён. Данные жеребьёвки для этой группы удалены.</p> : <>
+        {waiting && <p className="flow-info">Ожидание жеребьёвки · {formatDate(group.drawDate)}</p>}
+        {waiting && group.inviteCode && <details className="members-strip-card flow-details">
+          <summary>Приглашение</summary><Invite code={group.inviteCode} />
+        </details>}
+        {group.closed ? (
+          <details className="members-strip-card flow-details">
+            <summary>Мой вишлист</summary>
+            <WishlistDetails wishlist={group.wishlist} />
+          </details>
+        ) : editing ? (
+          <WishlistEditor wishlist={group.wishlist} busy={busy} onCancel={() => {
+            onClearError();
+            setEditing(false);
+          }} onSave={async (draft) => {
+            if (await onSaveWishlist(draft)) {
+              setEditing(false);
+              setFeedback('Вишлист сохранён.');
+            }
+          }} />
+        ) : <Button variant="cream" disabled={busy} onClick={() => { setFeedback(''); setEditing(true); }}>Мой вишлист</Button>}
+      </>}
+
+      {group.status !== 'cancelled' && <>
+        {waiting && organizer && <>
+          <Exclusions members={group.members} exclusions={group.exclusions} busy={busy} onChange={(...args) => onAction('exclusion', ...args)} />
+          <Button variant="red" disabled={busy} onClick={() => begin('draw')}>Запустить жеребьёвку</Button>
+        </>}
+
+        {group.recipient && <section className="recipient-card" aria-label="Твой получатель">
+          <div className="recipient-top">
+            <div><p className="recipient-tag">Твой получатель</p><h3 className="recipient-name">{group.recipient.name}</h3></div>
+            <div className="recipient-avatar">
+              {group.recipient.avatar ? <img src={group.recipient.avatar} alt="" /> : <span aria-hidden="true">🎁</span>}
+            </div>
           </div>
+          <WishlistDetails wishlist={group.recipient.wishlist} />
+          {onOpenChats && <div className="status-buttons-row">
+            <Button variant="green" onClick={() => onOpenChats(group.recipientChatId)}>Написать получателю</Button>
+            <Button variant="cream" onClick={() => onOpenChats(group.santaChatId)}>Написать Санте</Button>
+          </div>}
+        </section>}
 
-          <button
-            type="button"
-            className="text-link-btn"
-            onClick={() => setEditingSelf((v) => !v)}
-          >
-            {editingSelf ? 'Скрыть мою анкету' : 'Заполнить / открыть анкету о себе'}
-          </button>
-
-          {editingSelf && renderSelfForm()}
-
-          <Button variant="red" onClick={() => setIsDrawn(true)}>
-            Запустить жеребьёвку 🎲
+        {group.recipient && <div className="status-buttons-row">
+          <Button variant={group.purchased ? 'green' : 'cream'} disabled={group.closed || busy || group.purchased} onClick={() => begin('purchased')}>
+            {group.purchased ? '✓ Подарок куплен' : 'Подарок куплен'}
           </Button>
-        </div>
-      )}
-
-      {/* РЕЖИМ УЧАСТНИКА ДО ЖЕРЕБЬЁВКИ */}
-      {!isOrganizer && !isDrawn && (
-        <div className="part-pre-draw">
-          {renderSelfForm()}
-          {/* Кнопка для быстрого теста перехода в состояние после жеребьёвки на демо */}
-          <Button variant="cream" onClick={() => setIsDrawn(true)}>
-            Посмотреть экран после жеребьёвки (демо)
+          <Button variant={group.received ? 'green' : 'cream'} disabled={group.closed || busy || group.received} onClick={() => begin('received')}>
+            {group.received ? '✓ Подарок получен' : 'Подарок получен'}
           </Button>
-        </div>
-      )}
+        </div>}
 
-      {/* СОСТОЯНИЕ ПОСЛЕ ЖЕРЕБЬЁВКИ (ДЛЯ УЧАСТНИКА И ОРГАНИЗАТОРА) */}
-      {isDrawn && (
-        <div className="post-draw-box">
-          {editingSelf ? (
-            <>
-              {renderSelfForm()}
-              <Button variant="cream" onClick={() => setEditingSelf(false)}>
-                Назад к подопечному
-              </Button>
-            </>
-          ) : (
-            <>
-              <div className="recipient-card">
-                <div className="recipient-top">
-                  <div>
-                    <span className="recipient-tag">Ваш подопечный</span>
-                    <h3 className="recipient-name">{recipient.name}</h3>
-                    <p className="recipient-subtitle">Информация об игроке</p>
-                  </div>
-                  <div className="recipient-avatar">
-                    {recipient.avatar ? (
-                      <img src={recipient.avatar} alt={recipient.name} />
-                    ) : (
-                      <span>🎁</span>
-                    )}
-                  </div>
-                </div>
+        {group.progress && <section className="flow-info" aria-label="Общий прогресс">
+          <h3>Общий прогресс</h3>
+          <p>Купили {group.progress.purchasedCount} из {group.progress.total} · Получили {group.progress.receivedCount} из {group.progress.total}</p>
+        </section>}
 
-                {/* Сворачиваемые ячейки с информацией об игроке */}
-                <div className="accordion-cells">
-                  <div className="acc-cell">
-                    <button
-                      type="button"
-                      className="acc-cell__head"
-                      onClick={() => setOpenCell(openCell === 'about' ? null : 'about')}
-                    >
-                      <span>О себе</span>
-                      <span>{openCell === 'about' ? '−' : '+'}</span>
-                    </button>
-                    {openCell === 'about' && (
-                      <div className="acc-cell__body">{recipient.about}</div>
-                    )}
-                  </div>
-
-                  <div className="acc-cell">
-                    <button
-                      type="button"
-                      className="acc-cell__head"
-                      onClick={() => setOpenCell(openCell === 'wish' ? null : 'wish')}
-                    >
-                      <span>Вишлист</span>
-                      <span>{openCell === 'wish' ? '−' : '+'}</span>
-                    </button>
-                    {openCell === 'wish' && (
-                      <div className="acc-cell__body">{recipient.wishlist}</div>
-                    )}
-                  </div>
-
-                  <div className="acc-cell">
-                    <button
-                      type="button"
-                      className="acc-cell__head"
-                      onClick={() => setOpenCell(openCell === 'anti' ? null : 'anti')}
-                    >
-                      <span>Что точно не дарить</span>
-                      <span>{openCell === 'anti' ? '−' : '+'}</span>
-                    </button>
-                    {openCell === 'anti' && (
-                      <div className="acc-cell__body">{recipient.antiWishlist}</div>
-                    )}
-                  </div>
-                </div>
-
-                <Button variant="green" onClick={onOpenChats}>
-                  Написать игроку
+        {group.recipient && group.reveal && <section className="darker-beige-box" aria-label="Раскрытие Санты">
+          <h3>Раскрытие Санты</h3>
+          {group.reveal.available ? <>
+            {group.reveal.incoming.santaName
+              ? <p>Твой Тайный Санта — <strong>{group.reveal.incoming.santaName}</strong>.</p>
+              : group.closed ? <p>Имя Санты осталось скрыто.</p>
+              : group.reveal.incoming.requested
+                ? <p>Запрос отправлен твоему Санте.</p>
+                : <Button variant="cream" disabled={busy} onClick={() => onReveal('request')}>Попросить Санту раскрыться</Button>}
+            {group.reveal.outgoing.revealed
+              ? <p>Твой получатель видит твоё имя.</p>
+              : !group.closed && <>
+                {group.reveal.outgoing.requested && <p>{group.recipient.name} просит тебя раскрыться.</p>}
+                <Button variant="green" disabled={busy} onClick={() => begin('revealSelf')}>
+                  {group.reveal.outgoing.requested ? 'Принять запрос и раскрыться' : 'Раскрыться получателю'}
                 </Button>
-              </div>
+              </>}
+          </> : <p>{group.closed ? 'Обмен закрыт до раскрытия.' : 'Откроется, когда все подтвердят покупку и получение подарков.'}</p>}
+        </section>}
 
-              {/* 2 кнопки статусов снизу */}
-              <div className="status-buttons-row">
-                <Button
-                  variant={giftSent ? 'green' : 'cream'}
-                  onClick={() => setGiftSent((v) => !v)}
-                >
-                  {giftSent ? '✓ Подарок отправлен' : 'Подарок отправлен'}
-                </Button>
+        {demo && group.recipient && !group.isGiftDay && organizer && <Button variant="ghost" onClick={() => onAction('demoDelivery')}>Открыть день вручения в демо</Button>}
 
-                <Button
-                  variant={giftReceived ? 'green' : 'cream'}
-                  onClick={() => setGiftReceived((v) => !v)}
-                >
-                  {giftReceived ? '✓ Подарок получен' : 'Подарок получен'}
-                </Button>
-              </div>
+        {group.recipient && group.isGiftDay && <section className="darker-beige-box">
+          <h3>{group.choice ? (group.completed ? 'Обмен завершён' : 'Ты завершил участие') : 'День вручения'}</h3>
+          {group.choice === 'reveal' && <p>Твой Тайный Санта — {group.santaName}.</p>}
+          {group.choice === 'anonymous' && <p>Тайный Санта остался анонимным.</p>}
+          {!group.choice && (group.received ? <div className="status-buttons-row">
+            <Button variant="green" onClick={() => begin('reveal')}>Раскрыть своего Санту</Button>
+            <Button variant="cream" onClick={() => begin('anonymous')}>Сохранить анонимность</Button>
+          </div> : <p>Подтверди получение подарка, чтобы завершить участие.</p>)}
+        </section>}
 
-              {/* Кнопка редактирования своей анкеты */}
-              <Button variant="ghost" onClick={() => setEditingSelf(true)}>
-                Редактировать анкету о себе
-              </Button>
-
-              {/* Дополнительная кнопка только для организатора: прогресс без раскрытия пар */}
-              {isOrganizer && (
-                <div className="org-progress-wrap">
-                  <Button
-                    variant="red"
-                    onClick={() => setShowProgressList((v) => !v)}
-                  >
-                    Информация об игроках (статусы подарков)
-                  </Button>
-
-                  {showProgressList && (
-                    <div className="scrollable-popup-list">
-                      {(group.members || []).map((m, i) => (
-                        <div key={m.id} className="popup-member-row">
-                          <span>{m.name}</span>
-                          <span className="progress-badges">
-                            {i === 0 ? 'Отправил ✓' : 'Готовит'} •{' '}
-                            {i === 1 ? 'Получил ✓' : 'Ожидает'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      </>}
+      {organizer && (onCloseGroup || onDeleteGroup) && <div className="status-buttons-row">
+        {onCloseGroup && group.status !== 'cancelled' && !group.closed && confirm !== 'close' &&
+          <Button variant="ghost" disabled={busy} onClick={() => begin('close')}>Закрыть группу</Button>}
+        {onDeleteGroup && confirm !== 'delete' &&
+          <Button variant="ghost" disabled={busy} onClick={() => begin('delete')}>Удалить группу</Button>}
+      </div>}
+      {confirm && (confirm === 'delete' || (group.status !== 'cancelled' && !group.closed && (confirm !== 'draw' || waiting))) &&
+        <section className="darker-beige-box" aria-label="Подтверждение" tabIndex={-1} ref={confirmation}>
+          <p>{confirmations[confirm]}</p>
+          <div className="status-buttons-row">
+            <Button variant="red" disabled={busy} onClick={confirmAction}>Подтвердить</Button>
+            <Button variant="cream" disabled={busy} onClick={() => { setConfirm(''); onClearError(); }}>Отмена</Button>
+          </div>
+        </section>}
+      {feedback && <p role="status" className="saved-ok">{feedback}</p>}
     </div>
   );
 }

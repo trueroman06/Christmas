@@ -1,0 +1,72 @@
+.garland {
+  position: absolute;
+  z-index: 4;
+  top: 4px;
+  inset-inline: clamp(16px, 5vw, 32px);
+  display: flex;
+  justify-content: space-around;
+  pointer-events: none;
+}
+
+.garland::before {
+  position: absolute;
+  inset: -4px 0 auto;
+  height: 12px;
+  border-bottom: 1.5px solid #355e4a;
+  border-radius: 0 0 50% 50%;
+  content: '';
+}
+
+.garland__bulb {
+  position: relative;
+  display: block;
+  width: clamp(8px, 2.2vw, 11px);
+  height: clamp(11px, 2.9vw, 14px);
+  margin-top: calc(3px + var(--bulb-drop));
+  border-radius: 45% 45% 48% 48% / 34% 34% 66% 66%;
+  background: radial-gradient(ellipse at 38% 33%, var(--bulb-light), var(--bulb-edge) 78%);
+}
+
+.garland__bulb::before {
+  position: absolute;
+  z-index: 1;
+  inset: -4px 2px auto;
+  height: 5px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, #213c31, #55745e 50%, #294637);
+  content: '';
+}
+
+.garland__light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 36% 29%, #fffef5 8%, var(--bulb-light) 55%, var(--bulb-edge));
+  box-shadow: 0 0 5px 1px var(--bulb-light), 0 0 13px var(--bulb-light);
+  animation: bulb-blink 3.6s linear var(--bulb-delay) infinite both;
+}
+
+.garland__light::after {
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--bulb-light), transparent 69%);
+  opacity: .68;
+  content: '';
+}
+
+.santa-modal-card > .garland {
+  inset-inline-end: 56px;
+}
+
+@keyframes bulb-blink {
+  0%, 12%, 100% { opacity: .08; }
+  22%, 60% { opacity: 1; }
+  74%, 88% { opacity: .4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garland__light {
+    animation: none;
+  }
+}

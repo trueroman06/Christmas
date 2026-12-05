@@ -1,7 +1,26 @@
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+const tokenKey = 'santa_token';
+
+function failureMessage(status) {
+  if ([502, 503, 504].includes(status)) {
+    const local = import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    if (local) return 'Локальный API недоступен. Запусти npm run dev и открой адрес Local из терминала.';
+    return 'API временно недоступен. Попробуй ещё раз позже.';
+  }
+  return `Ошибка сервера (${status})`;
+}
+
+export function sessionToken() {
+  return sessionStorage.getItem(tokenKey);
+}
+
+export function setSessionToken(token) {
+  if (token) sessionStorage.setItem(tokenKey, token);
+  else sessionStorage.removeItem(tokenKey);
+}
 
 async function request(path, options = {}) {
-  const token = localStorage.getItem('santa_token');
+  const token = sessionToken();
 
   const headers = {
     'Content-Type': 'application/json',
@@ -15,14 +34,14 @@ async function request(path, options = {}) {
   });
 
   if (!response.ok) {
-    let errorMessage = `Ошибка сервера (${response.status})`;
+    let errorMessage = failureMessage(response.status);
     try {
       const errData = await response.json();
-      errorMessage = errData.detail || errData.message || errorMessage;
+      errorMessage = errData.error?.message || errData.detail || errData.message || errorMessage;
     } catch {
       // игнорируем, если тело ответа не JSON
     }
-    throw new Error(errorMessage);
+    throw Object.assign(new Error(errorMessage), { status: response.status });
   }
 
   if (response.status === 204) return null;
@@ -30,6 +49,13 @@ async function request(path, options = {}) {
 }
 
 export const santaApi = {
+  getNotifications: (signal) => request('/notifications', { signal }),
+  readNotification: (id) => request(`/notifications/${id}/read`, { method: 'PATCH' }),
+  register: (data) => request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  signIn: (contact, password) => request('/auth/login', {
+    method: 'POST', body: JSON.stringify({ contact, password }),
+  }),
+  signOut: () => request('/auth/logout', { method: 'POST' }),
   // 1. ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ
   getMe: () => request('/users/me'),
   updateMe: (data) =>
@@ -50,6 +76,8 @@ export const santaApi = {
     }),
   getMyGroups: () => request('/groups'),
   getGroupById: (groupId) => request(`/groups/${groupId}`),
+  closeGroup: (groupId) => request(`/groups/${groupId}/close`, { method: 'POST' }),
+  deleteGroup: (groupId) => request(`/groups/${groupId}`, { method: 'DELETE' }),
   updateGroup: (groupId, data) =>
     request(`/groups/${groupId}`, {
       method: 'PATCH',
@@ -60,6 +88,9 @@ export const santaApi = {
       method: 'POST',
       body: JSON.stringify({ code }),
     }),
+  previewInvitation: (code) => request('/groups/join/preview', {
+    method: 'POST', body: JSON.stringify({ code }),
+  }),
   getGroupMembers: (groupId) => request(`/groups/${groupId}/members`),
 
   // 3. ТАЙНЫЙ САНТА И ПОДАРКИ
@@ -73,6 +104,10 @@ export const santaApi = {
       method: 'PUT',
       body: JSON.stringify({ exclusions }),
     }),
+  editExclusions: (groupId, exclusions, operation) => request(`/groups/${groupId}/exclusions`, {
+    method: 'PATCH',
+    body: JSON.stringify({ exclusions, operation }),
+  }),
   runDraw: (groupId) =>
     request(`/groups/${groupId}/draw`, {
       method: 'POST',
@@ -87,13 +122,20 @@ export const santaApi = {
       method: 'POST',
     }),
   getGroupProgress: (groupId) => request(`/groups/${groupId}/progress`),
+  requestReveal: (groupId) => request(`/groups/${groupId}/reveal-request`, { method: 'POST' }),
+  revealToRecipient: (groupId) => request(`/groups/${groupId}/reveal`, { method: 'POST' }),
 
   // 4. ЧАТЫ И СООБЩЕНИЯ
-  getGroupChats: (groupId) => request(`/groups/${groupId}/chats`),
-  getChatMessages: (chatId) => request(`/chats/${chatId}/messages`),
-  sendChatMessage: (chatId, text) =>
+  getGroupChats: (groupId, signal) => request(`/groups/${groupId}/chats`, { signal }),
+  getChatMessages: (chatId, { before, after, signal } = {}) => {
+    const params = new URLSearchParams();
+    if (before) params.set('before', before);
+    if (after) params.set('after', after);
+    return request(`/chats/${chatId}/messages?${params}`, { signal });
+  },
+  sendChatMessage: (chatId, text, requestId) =>
     request(`/chats/${chatId}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, requestId }),
     }),
 };
