@@ -2,3 +2,6 @@ AGENTS.md
 context.txt
 backend/data/
 backend/.env
+
+.firebase/
+firebase.json
