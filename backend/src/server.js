@@ -13,6 +13,23 @@ const bodyLimit = 16 * 1024;
 const wishlistBodyLimit = 192 * 1024;
 const exclusionsBodyLimit = 1280 * 1024;
 
+const allowedOrigins = new Set([
+  'https://christmas-8c856.web.app',
+  'https://christmas-8c856.firebaseapp.com',
+  'http://localhost:5173',
+]);
+
+function corsHeaders(request) {
+  const origin = request.headers.origin;
+  if (!origin || !allowedOrigins.has(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Vary': 'Origin',
+  };
+}
+
 async function readJson(request, limit = bodyLimit) {
   if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
     throw new ApiError(415, 'JSON_REQUIRED', 'Ожидается JSON.');
@@ -36,8 +53,9 @@ async function readJson(request, limit = bodyLimit) {
   return data;
 }
 
-function send(response, status, data) {
+function send(request, response, status, data) {
   response.writeHead(status, {
+    ...corsHeaders(request),
     'Cache-Control': 'no-store',
     'Content-Type': 'application/json; charset=utf-8',
     'X-Content-Type-Options': 'nosniff',
@@ -69,102 +87,107 @@ export function createApiServer(database, notice = notifications(database)) {
   const authenticated = (request) => account.authenticate(request.headers.authorization);
 
   return createServer({ requestTimeout: 15_000 }, async (request, response) => {
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204, corsHeaders(request));
+      return response.end();
+    }
+
     const [path, query] = request.url.split('?', 2);
     const route = request.method + ' ' + path;
     try {
-      if (route === 'GET /api/health') return send(response, 200, { status: 'ok' });
+      if (route === 'GET /api/health') return send(request, response, 200, { status: 'ok' });
       if (route === 'POST /api/auth/register' || route === 'POST /api/auth/login') {
         hit('auth:' + request.socket.remoteAddress, 30);
         const data = await readJson(request);
         const register = route.endsWith('/register');
         const result = register ? await account.register(data) : await account.login(data);
-        return send(response, register ? 201 : 200, result);
+        return send(request, response, register ? 201 : 200, result);
       }
       if (!path.startsWith('/api/')) throw new ApiError(404, 'NOT_FOUND', 'Маршрут не найден.');
 
       if (route === 'POST /api/auth/logout') {
         account.logout(authenticated(request));
-        return send(response, 204);
+        return send(request, response, 204);
       }
-      if (route === 'GET /api/users/me') return send(response, 200, authenticated(request).user);
+      if (route === 'GET /api/users/me') return send(request, response, 200, authenticated(request).user);
       if (route === 'PATCH /api/users/me') {
         const data = await readJson(request);
-        return send(response, 200, account.update(authenticated(request).user, data));
+        return send(request, response, 200, account.update(authenticated(request).user, data));
       }
       if (route === 'DELETE /api/users/me') {
         account.remove(authenticated(request));
-        return send(response, 204);
+        return send(request, response, 204);
       }
       if (route === 'GET /api/notifications') {
-        return send(response, 200, notice.list(authenticated(request).user.id));
+        return send(request, response, 200, notice.list(authenticated(request).user.id));
       }
       const notificationId = /^\/api\/notifications\/([a-f\d-]{36})\/read$/.exec(path)?.[1];
       if (notificationId && request.method === 'PATCH') {
         notice.markRead(notificationId, authenticated(request).user.id);
-        return send(response, 204);
+        return send(request, response, 204);
       }
       if (route === 'GET /api/groups') {
-        return send(response, 200, group.list(authenticated(request).user.id));
+        return send(request, response, 200, group.list(authenticated(request).user.id));
       }
       if (route === 'POST /api/groups') {
         const data = await readJson(request);
-        return send(response, 201, group.create(authenticated(request).user.id, data));
+        return send(request, response, 201, group.create(authenticated(request).user.id, data));
       }
       if (route === 'POST /api/groups/join/preview' || route === 'POST /api/groups/join') {
         const { code } = await readJson(request);
         const { id } = authenticated(request).user;
         hit('invite:' + id, 30);
         const result = route.endsWith('/preview') ? group.preview(id, code) : group.join(id, code);
-        return send(response, 200, result);
+        return send(request, response, 200, result);
       }
       const match = /^\/api\/groups\/([a-f\d-]{36})(?:\/(members|wishlist|exclusions|draw|recipient|chats|purchased|received|progress|reveal-request|reveal|close))?$/.exec(path);
       if (match && request.method === 'GET') {
         const [, id, section] = match;
         const actorId = authenticated(request).user.id;
-        if (section === 'members') return send(response, 200, group.members(id, actorId));
-        if (section === 'wishlist') return send(response, 200, group.getWishlist(id, actorId));
-        if (section === 'recipient') return send(response, 200, group.getRecipient(id, actorId));
-        if (section === 'chats') return send(response, 200, group.listChats(id, actorId));
-        if (section === 'progress') return send(response, 200, group.getProgress(id, actorId));
-        if (!section) return send(response, 200, group.get(id, actorId));
+        if (section === 'members') return send(request, response, 200, group.members(id, actorId));
+        if (section === 'wishlist') return send(request, response, 200, group.getWishlist(id, actorId));
+        if (section === 'recipient') return send(request, response, 200, group.getRecipient(id, actorId));
+        if (section === 'chats') return send(request, response, 200, group.listChats(id, actorId));
+        if (section === 'progress') return send(request, response, 200, group.getProgress(id, actorId));
+        if (!section) return send(request, response, 200, group.get(id, actorId));
       }
       if (match?.[2] === 'wishlist' && request.method === 'PUT') {
         const data = await readJson(request, wishlistBodyLimit);
-        return send(response, 200, group.saveWishlist(match[1], authenticated(request).user.id, data));
+        return send(request, response, 200, group.saveWishlist(match[1], authenticated(request).user.id, data));
       }
       if (match?.[2] === 'exclusions' && ['PUT', 'PATCH'].includes(request.method)) {
         const { id } = authenticated(request).user;
         const replace = request.method === 'PUT';
         const data = await readJson(request, replace ? exclusionsBodyLimit : bodyLimit);
         if (!replace && !['add', 'remove'].includes(data.operation)) invalid('Укажи действие с исключениями.');
-        return send(response, 200, group.editExclusions(
+        return send(request, response, 200, group.editExclusions(
           match[1], id, data.exclusions, replace ? 'replace' : data.operation,
         ));
       }
       if (match?.[2] === 'draw' && request.method === 'POST') {
-        return send(response, 200, group.draw(match[1], authenticated(request).user.id));
+        return send(request, response, 200, group.draw(match[1], authenticated(request).user.id));
       }
       if (match?.[2] === 'close' && request.method === 'POST') {
-        return send(response, 200, group.close(match[1], authenticated(request).user.id));
+        return send(request, response, 200, group.close(match[1], authenticated(request).user.id));
       }
       if (request.method === 'POST' && (match?.[2] === 'purchased' || match?.[2] === 'received')) {
-        return send(response, 200, group.markGift(match[1], authenticated(request).user.id, match[2]));
+        return send(request, response, 200, group.markGift(match[1], authenticated(request).user.id, match[2]));
       }
       if (request.method === 'POST' && (match?.[2] === 'reveal-request' || match?.[2] === 'reveal')) {
-        return send(response, 200, group.changeReveal(match[1], authenticated(request).user.id, match[2]));
+        return send(request, response, 200, group.changeReveal(match[1], authenticated(request).user.id, match[2]));
       }
       if (match && !match[2] && request.method === 'PATCH') {
         const data = await readJson(request);
-        return send(response, 200, group.update(match[1], authenticated(request).user.id, data));
+        return send(request, response, 200, group.update(match[1], authenticated(request).user.id, data));
       }
       if (match && !match[2] && request.method === 'DELETE') {
         group.remove(match[1], authenticated(request).user.id);
-        return send(response, 204);
+        return send(request, response, 204);
       }
       const chatId = /^\/api\/chats\/([a-f\d-]{36})\/messages$/.exec(path)?.[1];
       if (chatId && request.method === 'GET') {
         const params = new URLSearchParams(query);
-        return send(response, 200, chat.history(chatId, authenticated(request).user.id, {
+        return send(request, response, 200, chat.history(chatId, authenticated(request).user.id, {
           before: params.get('before'), after: params.get('after'), limit: params.get('limit'),
         }));
       }
@@ -173,20 +196,20 @@ export function createApiServer(database, notice = notifications(database)) {
         const { id } = authenticated(request).user;
         hit('chat:' + id, 30);
         const { created, message } = chat.send(chatId, id, data);
-        return send(response, created ? 201 : 200, message);
+        return send(request, response, created ? 201 : 200, message);
       }
       throw new ApiError(404, 'NOT_FOUND', 'Маршрут не найден.');
     } catch (error) {
       request.resume();
       if (error instanceof ApiError) {
-        return send(response, error.status, { error: { code: error.code, message: error.message } });
+        return send(request, response, error.status, { error: { code: error.code, message: error.message } });
       }
       if (error instanceof DrawError) {
         const status = error.code === 'INVALID_EXCLUSIONS' ? 400 : 409;
-        return send(response, status, { error: { code: error.code, message: error.message } });
+        return send(request, response, status, { error: { code: error.code, message: error.message } });
       }
       console.error('API request failed', error.code ?? error.name);
-      return send(response, 500, { error: { code: 'INTERNAL_ERROR', message: 'Ошибка сервера.' } });
+      return send(request, response, 500, { error: { code: 'INTERNAL_ERROR', message: 'Ошибка сервера.' } });
     }
   });
 }
@@ -194,6 +217,7 @@ export function createApiServer(database, notice = notifications(database)) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const deliver = emailDelivery();
   const port = Number(process.env.PORT || 8000);
+  const host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
   const database = openDatabase(databasePath());
   const notice = notifications(database);
   const run = notificationJobs(notice, deliver);
@@ -207,9 +231,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.error('Notification processing failed.');
     }).finally(() => { pending = null; });
   }
-  server.listen(port, '127.0.0.1', () => {
+  server.listen(port, host, () => {
     const actualPort = server.address().port;
-    console.log(`Secret Santa API: http://127.0.0.1:${actualPort}/api`);
+    console.log(`Secret Santa API: http://${host}:${actualPort}/api`);
     process.send?.({ type: 'api-ready', port: actualPort });
     tick();
     timer = setInterval(tick, 5_000);
