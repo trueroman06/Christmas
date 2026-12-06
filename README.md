@@ -1,6 +1,6 @@
 # Тайный Санта
 
-## Публичный сайт: https://christmas-8c856.web.app (https://christmas-8c856.web.app/)
+## Публичный сайт: [https://christmas-8c856.web.app] (https://christmas-8c856.web.app/)
 
 ## Локальный сервер
 
