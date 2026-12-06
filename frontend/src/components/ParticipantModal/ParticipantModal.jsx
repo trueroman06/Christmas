@@ -73,7 +73,9 @@ export default function ParticipantModal({ group, onAction, onSaveWishlist, onGi
         <summary>Участники ({group.members.length})</summary>
         <ul className="scrollable-popup-list flow-list">
           {group.members.map(({ id, name, avatar }) => <li key={id} className="flow-member">
-            <span className="mini-avatar-circle" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : name.slice(0, 1)}</span>
+            <span className="mini-avatar-circle" aria-hidden="true">
+              {avatar ? <img src={avatarSource(avatar)} alt="" /> : name.slice(0, 1)}
+            </span>
             {name}
           </li>)}
         </ul>

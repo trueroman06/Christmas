@@ -97,6 +97,11 @@ test('code mode protects registration, invalidates old sessions and enforces one
   const app = await fixture(t);
   const existing = { ...profile, contact: 'old@example.test' };
   const old = await app.request('/auth/register', { method: 'POST', body: existing });
+  const sessionDuration = (userId) => app.database.prepare(
+    'SELECT expires_at - authenticated_at AS duration FROM sessions WHERE user_id = ?',
+  ).get(userId).duration;
+  const day = 24 * 60 * 60_000;
+  assert.equal(sessionDuration(old.data.user.id), 7 * day);
   const settings = emailAuthSettings({ SANTA_AUTH_MODE: 'code' });
   let clock = Date.now();
   await app.restart({ ...settings, now: () => clock });
@@ -110,14 +115,17 @@ test('code mode protects registration, invalidates old sessions and enforces one
     return code;
   }
 
-  const request = await post('register', profile);
+  const rememberRegistration = { ...profile, rememberMe: true };
+  const request = await post('register', rememberRegistration);
   assert.equal(request.status, 202);
   assert.deepEqual(Object.keys(request.data), ['challengeId']);
   assert.equal(app.database.prepare('SELECT id FROM users WHERE email = ?').get(profile.contact), undefined);
   assert.equal((await post('register', profile)).status, 429);
-  const registration = { ...profile, ...request.data, code: getCode(profile.contact) };
+  const registration = { ...rememberRegistration, ...request.data, code: getCode(profile.contact) };
   assert.ok(app.mail(profile.contact).includes(registration.code));
-  assert.equal((await post('register', registration)).status, 201);
+  const registered = await post('register', registration);
+  assert.equal(registered.status, 201);
+  assert.equal(sessionDuration(registered.data.user.id), 30 * day);
   assert.equal((await post('register', registration)).status, 409);
   assert.equal(app.database.prepare('SELECT id FROM email_challenges WHERE email = ?').get(profile.contact), undefined);
   assert.match(app.mail(profile.contact), /пока нет писем/);

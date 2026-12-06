@@ -86,7 +86,7 @@ export function accounts(database, authorizeEmail) {
           INSERT INTO users (id, email, nickname, avatar_url, salt, password_hash, email_verified_at)
           VALUES (?, ?, ?, ?, ?, ?, ?)
         `).run(id, contact, nickname, avatarUrl, salt, hash, proof ? Date.now() : null);
-        return { token: issueSession(id, false, Boolean(proof)), user: { id, nickname, contact, avatarUrl } };
+        return { token: issueSession(id, data.rememberMe === true, Boolean(proof)), user: { id, nickname, contact, avatarUrl } };
       });
     },
 

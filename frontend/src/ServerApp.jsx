@@ -252,7 +252,7 @@ export default function ServerApp() {
     <Home user={user} onProfile={() => go('profile')} onOpen={go} unread={user.id ? inbox.unreadCount : 0}>
       <Modal key={screen} isOpen={Boolean(screen) && !restoring} onClose={() => { if (!busy) go(''); }}>
         {screen === 'profile' && <AvatarMenu key={user.id || 'guest'} user={user} server busy={busy}
-          onRegister={(data) => startSession(() => santaApi.register(data))}
+          onRegister={(data) => startSession(() => santaApi.register(data), data.rememberMe)}
           onSignIn={(email, password, rememberMe, proof) =>
             startSession(() => santaApi.signIn(email, password, rememberMe, proof), rememberMe)}
           onSave={(data) => perform(async () => setUser(loggedIn(await santaApi.updateMe(data))))}

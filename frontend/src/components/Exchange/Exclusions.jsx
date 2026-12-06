@@ -22,7 +22,7 @@ export default function Exclusions({ members, exclusions, onChange, busy = false
       <summary>Исключения ({exclusions.length})</summary>
       <form className="flow-stack" onSubmit={submit}>
         <div className="cg-row-2">
-          <label className="cg-label">Даритель
+          <label className="cg-label">Санта
             <select className="cg-input" required disabled={busy} value={giverId} onChange={(event) => setGiverId(event.target.value)}>
               <option value="">Выбери участника</option>
               {members.map(({ id, name }) => <option key={id} value={id} disabled={id === receiverId}>{name}</option>)}

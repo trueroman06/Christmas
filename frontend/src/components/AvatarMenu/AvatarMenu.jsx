@@ -46,7 +46,7 @@ export default function AvatarMenu({ user, onRegister, onSignIn, onSave, onSignO
   async function authenticate(action, proof) {
     const result = action === 'login'
       ? await onSignIn(contact, password, rememberMe, proof)
-      : await onRegister({ nickname, contact, ...(server ? {} : { avatarUrl }), password, ...proof });
+      : await onRegister({ nickname, contact, ...(server ? { rememberMe } : { avatarUrl }), password, ...proof });
     if (result?.challengeId) {
       setChallenge({ id: result.challengeId, action });
       setCode('');
@@ -136,7 +136,7 @@ export default function AvatarMenu({ user, onRegister, onSignIn, onSave, onSignO
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               value={password} onChange={(event) => setPassword(event.target.value)} />
           </label>}
-          {server && mode === 'login' && <label className="flow-check">
+          {server && mode !== 'edit' && <label className="flow-check">
             <input type="checkbox" checked={rememberMe} disabled={busy}
               onChange={(event) => setRememberMe(event.target.checked)} />
             Запомнить меня на 30 дней
