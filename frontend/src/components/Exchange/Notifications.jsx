@@ -4,6 +4,7 @@ const labels = {
   draw: 'Жеребьёвка проведена',
   message: 'Новое сообщение',
   gift: 'Приближается вручение подарков',
+  gift_sent: 'Тайный Санта отправил тебе подарок',
 };
 
 export default function Notifications({ entries, onOpen, busy = false }) {

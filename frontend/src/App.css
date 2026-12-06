@@ -142,13 +142,6 @@
   gap: 8px;
 }
 
-.flow-member img {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
 .flow-details > summary {
   width: 100%;
   cursor: pointer;

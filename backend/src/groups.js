@@ -40,7 +40,7 @@ function exchangeFinished({ total, purchasedCount, receivedCount }) {
 
 export function groups(database, chats, notifications) {
   const wishlist = wishlists(database);
-  const gift = gifts(database);
+  const gift = gifts(database, notifications);
   const reveal = reveals(database);
   const memberships = database.prepare('SELECT * FROM members WHERE group_id = ? AND user_id = ?');
   const countMembers = database.prepare('SELECT COUNT(*) AS count FROM members WHERE group_id = ?');
@@ -234,7 +234,9 @@ export function groups(database, chats, notifications) {
         const group = accessibleGroup(groupId, actorId);
         requireOpen(group);
         requireDrawn(group);
-        return status === 'purchased' ? gift.markPurchased(groupId, actorId) : gift.markReceived(groupId, actorId);
+        if (status === 'purchased') return gift.markPurchased(groupId, actorId);
+        if (status === 'sent') return gift.markSent(groupId, actorId);
+        return gift.markReceived(groupId, actorId);
       });
     },
 

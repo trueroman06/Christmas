@@ -10,12 +10,19 @@ import './ParticipantModal.css';
 const confirmations = {
   draw: 'Запустить жеребьёвку? После запуска состав и исключения нельзя изменить.',
   purchased: 'Подтвердить, что подарок куплен?',
+  sent: 'Подтвердить отправку подарка? Тайный Санта останется анонимным.',
   received: 'Подтвердить, что подарок получен?',
   reveal: 'Раскрыть имя твоего Тайного Санты и завершить участие?',
   anonymous: 'Сохранить анонимность Тайного Санты и завершить участие?',
   revealSelf: 'Показать своё имя только получателю твоего подарка?',
   close: 'Закрыть группу? Участники смогут посмотреть результаты и переписку. Состав и данные обмена больше нельзя будет менять.',
   delete: 'Удалить группу вместе с её вишлистами, результатами и перепиской у всех участников?',
+};
+
+const giftFeedback = {
+  purchased: 'Покупка подтверждена.',
+  sent: 'Отправка подтверждена.',
+  received: 'Получение подтверждено.',
 };
 
 export default function ParticipantModal({ group, onAction, onSaveWishlist, onGiftStatus, onReveal, onCloseGroup, onDeleteGroup, onOpenChats, onBack, onClearError,
@@ -52,7 +59,7 @@ export default function ParticipantModal({ group, onAction, onSaveWishlist, onGi
       if (!await onDeleteGroup()) return;
     } else {
       if (!await onGiftStatus(confirm)) return;
-      setFeedback(confirm === 'purchased' ? 'Покупка подтверждена.' : 'Получение подтверждено.');
+      setFeedback(giftFeedback[confirm]);
     }
     setConfirm('');
   }
@@ -128,13 +135,22 @@ export default function ParticipantModal({ group, onAction, onSaveWishlist, onGi
           </div>}
         </section>}
 
-        {group.recipient && <div className="status-buttons-row">
-          <Button variant={group.purchased ? 'green' : 'cream'} disabled={group.closed || busy || group.purchased} onClick={() => begin('purchased')}>
-            {group.purchased ? '✓ Подарок куплен' : 'Подарок куплен'}
-          </Button>
-          <Button variant={group.received ? 'green' : 'cream'} disabled={group.closed || busy || group.received} onClick={() => begin('received')}>
-            {group.received ? '✓ Подарок получен' : 'Подарок получен'}
-          </Button>
+        {group.recipient && <div>
+          <div className="status-buttons-row">
+            <Button variant={group.purchased ? 'green' : 'cream'} disabled={group.closed || busy || group.purchased} onClick={() => begin('purchased')}>
+              {group.purchased ? '✓ Подарок куплен' : 'Подарок куплен'}
+            </Button>
+            <Button variant={group.sent ? 'green' : 'cream'} disabled={group.closed || busy || group.sent} onClick={() => begin('sent')}>
+              {group.sent ? '✓ Подарок отправлен' : 'Подарок отправлен'}
+            </Button>
+            <Button variant={group.received ? 'green' : 'cream'} disabled={group.closed || busy || group.received} onClick={() => begin('received')}>
+              {group.received ? '✓ Подарок получен' : 'Подарок получен'}
+            </Button>
+          </div>
+          <div aria-live="polite">
+            {group.incomingSent && <p className="saved-ok gift-status-notice">Тайный Санта отправил тебе подарок.</p>}
+            {group.recipientReceived && <p className="saved-ok gift-status-notice">Твой получатель подтвердил вручение.</p>}
+          </div>
         </div>}
 
         {group.progress && <section className="flow-info" aria-label="Общий прогресс">

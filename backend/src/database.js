@@ -3,6 +3,28 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
+const notificationTable = (name) => `
+  CREATE TABLE IF NOT EXISTS ${name} (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+    chat_id TEXT REFERENCES assignments(chat_id) ON DELETE CASCADE,
+    type TEXT NOT NULL CHECK (type IN ('draw', 'message', 'gift', 'gift_sent')),
+    event_key TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    read_at INTEGER,
+    email_due_at INTEGER NOT NULL,
+    email_sent_at INTEGER,
+    email_preview TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (user_id, event_key)
+  ) STRICT;
+`;
+const notificationIndexes = `
+  CREATE INDEX IF NOT EXISTS notifications_inbox ON notifications(user_id, read_at, created_at);
+  CREATE INDEX IF NOT EXISTS notifications_due ON notifications(email_due_at) WHERE email_sent_at IS NULL;
+`;
+
 export function databasePath() {
   const backendDirectory = fileURLToPath(new URL('../', import.meta.url));
   return resolve(backendDirectory, process.env.SANTA_DB_PATH || 'data/santa.sqlite');
@@ -78,23 +100,8 @@ export function openDatabase(path) {
       revealed_at INTEGER
     ) STRICT;
     CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(chat_id, sequence);
-    CREATE TABLE IF NOT EXISTS notifications (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
-      chat_id TEXT REFERENCES assignments(chat_id) ON DELETE CASCADE,
-      type TEXT NOT NULL CHECK (type IN ('draw', 'message', 'gift')),
-      event_key TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      read_at INTEGER,
-      email_due_at INTEGER NOT NULL,
-      email_sent_at INTEGER,
-      email_preview TEXT,
-      attempts INTEGER NOT NULL DEFAULT 0,
-      UNIQUE (user_id, event_key)
-    ) STRICT;
-    CREATE INDEX IF NOT EXISTS notifications_inbox ON notifications(user_id, read_at, created_at);
-    CREATE INDEX IF NOT EXISTS notifications_due ON notifications(email_due_at) WHERE email_sent_at IS NULL;
+    ${notificationTable('notifications')}
+    ${notificationIndexes}
   `);
   transaction(database, () => {
     const { user_version: version } = database.prepare('PRAGMA user_version').get();
@@ -139,6 +146,20 @@ export function openDatabase(path) {
           preview TEXT
         ) STRICT;
         PRAGMA user_version = 4;
+      `);
+    }
+    if (version < 5) {
+      database.exec(`
+        ALTER TABLE assignments ADD COLUMN sent INTEGER NOT NULL DEFAULT 0 CHECK (sent IN (0, 1));
+        ${notificationTable('notifications_next')}
+        INSERT INTO notifications_next
+          SELECT id, user_id, group_id, chat_id, type, event_key, created_at,
+            read_at, email_due_at, email_sent_at, email_preview, attempts
+          FROM notifications ORDER BY rowid;
+        DROP TABLE notifications;
+        ALTER TABLE notifications_next RENAME TO notifications;
+        ${notificationIndexes}
+        PRAGMA user_version = 5;
       `);
     }
   });

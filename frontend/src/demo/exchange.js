@@ -23,7 +23,7 @@ export const emptyWishlist = { notes: '', sizes: '', unwantedGifts: '', items: [
 
 export function createAssignments(memberIds, exclusions) {
   return matchParticipants(memberIds, exclusions, (upper) => Math.floor(Math.random() * upper)).map((pair) => ({
-    ...pair, chatId: crypto.randomUUID(), purchased: false, received: false, messages: [],
+    ...pair, chatId: crypto.randomUUID(), purchased: false, sent: false, received: false, messages: [],
   }));
 }
 
@@ -162,6 +162,9 @@ export function groupView(state, userId, groupId) {
       wishlist: group.wishlists[outgoing.receiverId] || emptyWishlist,
     } : null,
     purchased: outgoing?.purchased || false,
+    sent: outgoing?.sent || false,
+    recipientReceived: outgoing?.received || false,
+    incomingSent: incoming?.sent || false,
     received: incoming?.received || false,
     recipientChatId: outgoing?.chatId,
     santaChatId: incoming?.chatId,
@@ -288,6 +291,12 @@ export const actions = {
     requireDraw(group);
     if (kind === 'purchased') group.assignments.find(({ giverId }) => giverId === id).purchased = true;
     if (kind === 'received') group.assignments.find(({ receiverId }) => receiverId === id).received = true;
+    if (kind === 'sent') {
+      const outgoing = group.assignments.find(({ giverId }) => giverId === id);
+      if (outgoing.sent) return;
+      outgoing.sent = true;
+      notify(state, outgoing.receiverId, groupId, 'gift_sent');
+    }
   },
 
   demoDelivery(state, id, groupId) {

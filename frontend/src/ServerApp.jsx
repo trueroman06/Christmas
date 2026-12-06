@@ -198,8 +198,7 @@ export default function ServerApp() {
 
   function markGift(status) {
     return perform(async () => {
-      const mark = status === 'purchased' ? santaApi.markGiftPurchased : santaApi.markGiftReceived;
-      const updated = await mark(groupId);
+      const updated = await santaApi.markGiftStatus(groupId, status);
       setRoom((current) => current?.id === groupId ? { ...current, ...updated } : current);
     });
   }

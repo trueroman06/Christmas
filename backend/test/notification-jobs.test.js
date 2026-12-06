@@ -24,6 +24,8 @@ test('reminders use the calendar, retry email, and keep a private local preview'
   store.forDraw('soon', clock);
   store.forDraw('soon', clock);
   store.forDraw('closed', clock);
+  store.forGiftSent('anna', 'soon', clock);
+  store.forGiftSent('anna', 'soon', clock);
   const capture = emailDelivery({});
   const attempted = [];
   let errors = 0;
@@ -35,22 +37,23 @@ test('reminders use the calendar, retry email, and keep a private local preview'
 
   await run();
   assert.equal(errors, 1);
-  assert.deepEqual(attempted.map(({ type }) => type), ['draw', 'gift']);
+  assert.deepEqual(attempted.map(({ type }) => type), ['draw', 'gift_sent', 'gift']);
   assert.deepEqual(store.list('anna').entries.map(({ type, groupId }) => [type, groupId]), [
-    ['gift', 'soon'], ['draw', 'closed'], ['draw', 'soon'],
+    ['gift', 'soon'], ['gift_sent', 'soon'], ['draw', 'closed'], ['draw', 'soon'],
   ]);
-  assert.equal(store.list('anna').unreadCount, 3);
-  await run();
-  assert.equal(attempted.length, 2);
-  clock += 60_000;
+  assert.equal(store.list('anna').unreadCount, 4);
   await run();
   assert.equal(attempted.length, 3);
-  assert.equal(attempted[2].id, attempted[0].id);
-  assert.equal(attempted[2].attempts, 2);
+  clock += 60_000;
+  await run();
+  assert.equal(attempted.length, 4);
+  assert.equal(attempted[3].id, attempted[0].id);
+  assert.equal(attempted[3].attempts, 2);
   assert.equal(database.prepare("SELECT email_sent_at FROM notifications WHERE group_id = 'closed'").get().email_sent_at, null);
   const previews = database.prepare('SELECT email_preview AS preview FROM notifications WHERE email_preview IS NOT NULL ORDER BY rowid').all();
   assert.match(previews[0].preview, /Жеребьёвка проведена/);
-  assert.match(previews[1].preview, /Приближается вручение подарков/);
+  assert.match(previews[1].preview, /Тайный Санта отправил тебе подарок/);
+  assert.match(previews[2].preview, /Приближается вручение подарков/);
   assert.ok(previews.every(({ preview }) => !preview.includes('anna') && !preview.includes('Coming up')));
 });
 

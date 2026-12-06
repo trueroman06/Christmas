@@ -166,7 +166,7 @@ export function createApiServer(database, notice = notifications(database), auth
         const result = route.endsWith('/preview') ? group.preview(id, code) : group.join(id, code);
         return send(request, response, 200, result);
       }
-      const match = /^\/api\/groups\/([a-f\d-]{36})(?:\/(members|wishlist|exclusions|draw|recipient|chats|purchased|received|progress|reveal-request|reveal|close))?$/.exec(path);
+      const match = /^\/api\/groups\/([a-f\d-]{36})(?:\/(members|wishlist|exclusions|draw|recipient|chats|purchased|sent|received|progress|reveal-request|reveal|close))?$/.exec(path);
       if (match && request.method === 'GET') {
         const [, id, section] = match;
         const actorId = authenticated(request).user.id;
@@ -196,7 +196,7 @@ export function createApiServer(database, notice = notifications(database), auth
       if (match?.[2] === 'close' && request.method === 'POST') {
         return send(request, response, 200, group.close(match[1], authenticated(request).user.id));
       }
-      if (request.method === 'POST' && (match?.[2] === 'purchased' || match?.[2] === 'received')) {
+      if (request.method === 'POST' && ['purchased', 'sent', 'received'].includes(match?.[2])) {
         return send(request, response, 200, group.markGift(match[1], authenticated(request).user.id, match[2]));
       }
       if (request.method === 'POST' && (match?.[2] === 'reveal-request' || match?.[2] === 'reveal')) {

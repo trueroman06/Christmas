@@ -84,7 +84,15 @@ test('gift statuses are idempotent and reveal is personal and limited to deliver
   actions.draw(state, owner, group.id);
   actions.giftStatus(state, owner, group.id, 'purchased');
   actions.giftStatus(state, owner, group.id, 'purchased');
+  const recipient = groupView(state, owner, group.id).recipient.id;
+  actions.giftStatus(state, owner, group.id, 'sent');
+  actions.giftStatus(state, owner, group.id, 'sent');
+  assert.equal(groupView(state, owner, group.id).sent, true);
+  assert.equal(groupView(state, recipient, group.id).incomingSent, true);
+  assert.equal(userNotifications(state, recipient).filter(({ type }) => type === 'gift_sent').length, 1);
+  assert.equal(userNotifications(state, owner).some(({ type }) => type === 'gift_sent'), false);
   actions.giftStatus(state, member, group.id, 'received');
+  assert.equal(groupView(state, owner, group.id).recipientReceived, recipient === member);
   assert.deepEqual(groupView(state, owner, group.id).progress, { total: 3, purchasedCount: 1, receivedCount: 1 });
   assert.throws(() => actions.finish(state, member, group.id, 'reveal'), /день вручения/);
   actions.demoDelivery(state, owner, group.id);

@@ -4,6 +4,7 @@ const emailSubjects = {
   draw: 'Жеребьёвка проведена',
   message: 'Новое анонимное сообщение',
   gift: 'Приближается вручение подарков',
+  gift_sent: 'Тайный Санта отправил тебе подарок',
 };
 
 export function emailDelivery(environment = process.env, request = fetch) {

@@ -165,14 +165,7 @@ export const santaApi = {
       method: 'POST',
     }),
   getRecipient: (groupId) => request(`/groups/${groupId}/recipient`),
-  markGiftPurchased: (groupId) =>
-    request(`/groups/${groupId}/purchased`, {
-      method: 'POST',
-    }),
-  markGiftReceived: (groupId) =>
-    request(`/groups/${groupId}/received`, {
-      method: 'POST',
-    }),
+  markGiftStatus: (groupId, status) => request(`/groups/${groupId}/${status}`, { method: 'POST' }),
   getGroupProgress: (groupId) => request(`/groups/${groupId}/progress`),
   requestReveal: (groupId) => request(`/groups/${groupId}/reveal-request`, { method: 'POST' }),
   revealToRecipient: (groupId) => request(`/groups/${groupId}/reveal`, { method: 'POST' }),

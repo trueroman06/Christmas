@@ -45,6 +45,9 @@ export function notifications(database, { verifiedEmailOnly = false } = {}) {
     forMessage(userId, groupId, chatId, messageId, now = Date.now()) {
       add(userId, groupId, chatId, 'message', messageId, now);
     },
+    forGiftSent(userId, groupId, now = Date.now()) {
+      add(userId, groupId, null, 'gift_sent', groupId, now);
+    },
     scheduleReminders(today, tomorrow, now) {
       transaction(database, () => {
         for (const { userId, groupId } of pendingReminders.all(today, tomorrow)) {

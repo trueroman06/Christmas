@@ -126,6 +126,7 @@ test('local exchange API preserves privacy and gift progress across participants
   assert.equal((await progress(auth)).data.error.code, 'DRAW_NOT_READY');
   assert.equal((await progress(outsiderAuth)).status, 404);
   assert.equal((await markGift(auth, 'purchased')).data.error.code, 'DRAW_NOT_READY');
+  assert.equal((await markGift(auth, 'sent')).data.error.code, 'DRAW_NOT_READY');
   assert.equal((await markGift(auth, 'received')).data.error.code, 'DRAW_NOT_READY');
   assert.equal((await changeReveal(auth, 'reveal')).data.error.code, 'DRAW_NOT_READY');
   assert.equal((await markGift(outsiderAuth, 'received')).status, 404);
@@ -357,6 +358,7 @@ test('local exchange API preserves privacy and gift progress across participants
   assert.equal(assignmentCount(otherGroup.data.id), memberCount);
 
   // Emulate an existing module 4 database with assignments and messages.
+  const notificationsBeforeMigration = await inbox(dinaAuth);
   database.exec(`
     DROP TABLE email_challenges;
     DROP TABLE avatars;
@@ -364,6 +366,7 @@ test('local exchange API preserves privacy and gift progress across participants
     ALTER TABLE users DROP COLUMN email_verified_at;
     ALTER TABLE assignments DROP COLUMN purchased;
     ALTER TABLE assignments DROP COLUMN received;
+    ALTER TABLE assignments DROP COLUMN sent;
     ALTER TABLE groups DROP COLUMN closed_at;
     ALTER TABLE groups DROP COLUMN history_revision;
     ALTER TABLE users DROP COLUMN placeholder_group;
@@ -375,7 +378,27 @@ test('local exchange API preserves privacy and gift progress across participants
   assert.equal(assignmentCount(id), 3);
   assert.deepEqual((await request(messages, dinaAuth)).data.messages, [first, second.data, third.data]);
   assert.deepEqual((await progress(auth)).data, initialProgress);
-  assert.equal(database.prepare('PRAGMA user_version').get().user_version, 4);
+  assert.equal(database.prepare('PRAGMA user_version').get().user_version, 5);
+  assert.deepEqual(await inbox(dinaAuth), notificationsBeforeMigration);
+
+  assert.equal((await markGift(outsiderAuth, 'sent')).status, 404);
+  assert.equal((await request(room, dinaAuth)).data.incomingSent, false);
+  const shipments = await Promise.all([
+    markGift(auth, 'sent', { giverId: boris.user.id, receiverId: outsider.user.id }),
+    markGift(auth, 'sent'),
+  ]);
+  for (const response of shipments) assert.deepEqual(response, { status: 200, data: { sent: true } });
+  assert.equal((await request(room, auth)).data.sent, true);
+  assert.equal((await request(room, dinaAuth)).data.incomingSent, true);
+  assert.equal((await request(room, borisAuth)).data.incomingSent, false);
+  const shipmentNotices = (await inbox(dinaAuth)).entries.filter(({ type }) => type === 'gift_sent');
+  assert.equal(shipmentNotices.length, 1);
+  assert.equal(shipmentNotices[0].groupId, id);
+  assert.equal(shipmentNotices[0].chatId, null);
+  assert.deepEqual(Object.keys(shipmentNotices[0]).sort(), ['chatId', 'groupId', 'id', 'read', 'title', 'type']);
+  for (const session of [auth, borisAuth, outsiderAuth]) {
+    assert.equal((await inbox(session)).entries.some(({ type }) => type === 'gift_sent'), false);
+  }
 
   const countsAfterReceipt = { total: 3, purchasedCount: 0, receivedCount: 1 };
   const receipts = await Promise.all([
@@ -398,6 +421,7 @@ test('local exchange API preserves privacy and gift progress across participants
   const ownerRoom = (await request(room, auth)).data;
   assert.equal(ownerRoom.purchased, false);
   assert.equal(ownerRoom.received, false);
+  assert.equal(ownerRoom.recipientReceived, true);
   assert.deepEqual(ownerRoom.progress, actualCounts);
   const dinaRoom = (await request(room + '?userId=' + boris.user.id, dinaAuth)).data;
   assert.equal(dinaRoom.purchased, false);
@@ -406,6 +430,7 @@ test('local exchange API preserves privacy and gift progress across participants
   const borisRoom = (await request(room, borisAuth)).data;
   assert.equal(borisRoom.purchased, true);
   assert.equal(borisRoom.received, false);
+  assert.equal(borisRoom.recipientReceived, false);
   assert.equal(borisRoom.progress, null);
   assert.deepEqual(
     database.prepare('SELECT purchased, received FROM assignments WHERE group_id = ? AND giver_id = ?').get(id, anna.user.id),
@@ -419,6 +444,8 @@ test('local exchange API preserves privacy and gift progress across participants
   await start();
   assert.deepEqual((await progress(auth)).data, actualCounts);
   assert.equal((await request(room, dinaAuth)).data.received, true);
+  assert.equal((await request(room, dinaAuth)).data.incomingSent, true);
+  assert.equal((await inbox(dinaAuth)).entries.filter(({ type }) => type === 'gift_sent').length, 1);
   assert.equal((await request(room, borisAuth)).data.purchased, true);
 
   assert.deepEqual((await request(room, dinaAuth)).data.reveal, { available: false });
@@ -491,6 +518,7 @@ test('local exchange API preserves privacy and gift progress across participants
   assert.equal((await putWishlist(borisAuth, privateWishlist)).data.error.code, 'GROUP_CLOSED');
   assert.equal((await edit(auth, 'remove', [noBoris])).data.error.code, 'GROUP_CLOSED');
   assert.equal((await markGift(auth, 'purchased')).data.error.code, 'GROUP_CLOSED');
+  assert.equal((await markGift(auth, 'sent')).data.error.code, 'GROUP_CLOSED');
   assert.equal((await markGift(auth, 'received')).data.error.code, 'GROUP_CLOSED');
   assert.equal((await changeReveal(auth, 'reveal')).data.error.code, 'GROUP_CLOSED');
   assert.equal((await changeReveal(auth, 'reveal-request')).data.error.code, 'GROUP_CLOSED');
