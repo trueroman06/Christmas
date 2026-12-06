@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -77,14 +77,28 @@ test('local exchange API preserves privacy and gift progress across participants
   assert.ok(credentials.every(({ password_hash }) => password_hash.length === 128));
   assert.equal(database.prepare('SELECT token_hash FROM sessions WHERE token_hash = ?').get(anna.token), undefined);
 
-  const login = (value) => request('/auth/login', {
-    method: 'POST', body: { contact: 'ANNA@example.test', password: value },
+  const login = (value, rememberMe) => request('/auth/login', {
+    method: 'POST', body: { contact: 'ANNA@example.test', password: value, rememberMe },
   });
+  const sessionHash = (token) => createHash('sha256').update(token).digest('hex');
+  const storedLifetime = (token) => database.prepare(
+    'SELECT expires_at - authenticated_at AS duration FROM sessions WHERE token_hash = ?',
+  ).get(sessionHash(token)).duration;
+  const day = 24 * 60 * 60_000;
   assert.equal((await login('wrong password')).status, 401);
   const anotherSession = await login(password);
   assert.equal(anotherSession.status, 200);
+  assert.equal(storedLifetime(anotherSession.data.token), 7 * day);
   assert.equal((await request('/auth/logout', { token: anotherSession.data.token, method: 'POST' })).status, 204);
   assert.equal((await request('/users/me', { token: anotherSession.data.token })).status, 401);
+  const remembered = await login(password, true);
+  assert.equal(remembered.status, 200);
+  assert.equal(storedLifetime(remembered.data.token), 30 * day);
+  assert.equal((await request('/users/me', { token: remembered.data.token })).data.id, anna.user.id);
+  database.prepare('UPDATE sessions SET expires_at = 0 WHERE token_hash = ?').run(sessionHash(remembered.data.token));
+  const expired = await request('/users/me', { token: remembered.data.token });
+  assert.equal(expired.status, 401);
+  assert.equal(expired.data.error.code, 'UNAUTHENTICATED');
 
   const fields = {
     title: 'Обмен', budget: 500_075, currency: 'KZT', maxMembers: 3,
@@ -344,6 +358,10 @@ test('local exchange API preserves privacy and gift progress across participants
 
   // Emulate an existing module 4 database with assignments and messages.
   database.exec(`
+    DROP TABLE email_challenges;
+    DROP TABLE avatars;
+    ALTER TABLE sessions DROP COLUMN email_verified;
+    ALTER TABLE users DROP COLUMN email_verified_at;
     ALTER TABLE assignments DROP COLUMN purchased;
     ALTER TABLE assignments DROP COLUMN received;
     ALTER TABLE groups DROP COLUMN closed_at;
@@ -357,7 +375,7 @@ test('local exchange API preserves privacy and gift progress across participants
   assert.equal(assignmentCount(id), 3);
   assert.deepEqual((await request(messages, dinaAuth)).data.messages, [first, second.data, third.data]);
   assert.deepEqual((await progress(auth)).data, initialProgress);
-  assert.equal(database.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(database.prepare('PRAGMA user_version').get().user_version, 4);
 
   const countsAfterReceipt = { total: 3, purchasedCount: 0, receivedCount: 1 };
   const receipts = await Promise.all([

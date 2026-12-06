@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { transaction } from './database.js';
 import { ApiError } from './validation.js';
 
-export function notifications(database) {
+export function notifications(database, { verifiedEmailOnly = false } = {}) {
   const enqueue = database.prepare(`
     INSERT INTO notifications (id, user_id, group_id, chat_id, type, event_key, created_at, email_due_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, event_key) DO NOTHING
@@ -27,6 +27,7 @@ export function notifications(database) {
     FROM notifications JOIN users ON users.id = notifications.user_id
     JOIN groups ON groups.id = notifications.group_id
     WHERE groups.closed_at IS NULL AND email_sent_at IS NULL AND email_due_at <= ?
+      AND (? = 0 OR users.email_verified_at IS NOT NULL)
     ORDER BY email_due_at, notifications.rowid LIMIT 1
   `);
   const lease = database.prepare('UPDATE notifications SET attempts = ?, email_due_at = ? WHERE id = ?');
@@ -62,7 +63,7 @@ export function notifications(database) {
     },
     claimEmail(now) {
       return transaction(database, () => {
-        const item = nextEmail.get(now);
+        const item = nextEmail.get(now, Number(verifiedEmailOnly));
         if (!item) return null;
         item.attempts += 1;
         lease.run(item.attempts, now + 60_000, item.id);

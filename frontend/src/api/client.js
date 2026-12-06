@@ -1,5 +1,19 @@
 const BASE_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const tokenKey = 'santa_token';
+const sessionExpiredEvent = 'santa:session-expired';
+
+export function avatarSource(url) {
+  return url?.startsWith('/api/avatars/') ? BASE_URL + url.slice('/api'.length) : url;
+}
+
+function avatarPayload(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(Object.assign(new Error('Не удалось прочитать фото.'), { status: 400 }));
+    reader.onload = () => resolve({ contentType: file.type, data: reader.result.split(',')[1] });
+    reader.readAsDataURL(file);
+  });
+}
 
 function failureMessage(status) {
   if ([502, 503, 504].includes(status)) {
@@ -11,12 +25,42 @@ function failureMessage(status) {
 }
 
 export function sessionToken() {
-  return sessionStorage.getItem(tokenKey);
+  return sessionStorage.getItem(tokenKey) ?? localStorage.getItem(tokenKey);
 }
 
-export function setSessionToken(token) {
-  if (token) sessionStorage.setItem(tokenKey, token);
-  else sessionStorage.removeItem(tokenKey);
+export function setSessionToken(token, rememberMe = false) {
+  if (rememberMe) {
+    localStorage.setItem(tokenKey, token);
+    sessionStorage.removeItem(tokenKey);
+  } else {
+    sessionStorage.setItem(tokenKey, token);
+    localStorage.removeItem(tokenKey);
+  }
+}
+
+export function clearSessionToken(token = sessionToken()) {
+  if (!token) return;
+  if (localStorage.getItem(tokenKey) === token) localStorage.removeItem(tokenKey);
+  if (sessionStorage.getItem(tokenKey) === token) {
+    // A different tab can have a remembered login. Keep this tab signed out.
+    if (localStorage.getItem(tokenKey)) sessionStorage.setItem(tokenKey, '');
+    else sessionStorage.removeItem(tokenKey);
+  }
+}
+
+export function watchSession(onExpired) {
+  function syncRememberedSession(event) {
+    if (event.storageArea === localStorage && (event.key === tokenKey || event.key === null)
+        && sessionStorage.getItem(tokenKey) === null) {
+      window.location.reload();
+    }
+  }
+  window.addEventListener(sessionExpiredEvent, onExpired);
+  window.addEventListener('storage', syncRememberedSession);
+  return () => {
+    window.removeEventListener(sessionExpiredEvent, onExpired);
+    window.removeEventListener('storage', syncRememberedSession);
+  };
 }
 
 async function request(path, options = {}) {
@@ -35,13 +79,19 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     let errorMessage = failureMessage(response.status);
+    let errorCode;
     try {
       const errData = await response.json();
       errorMessage = errData.error?.message || errData.detail || errData.message || errorMessage;
+      errorCode = errData.error?.code;
     } catch {
       // игнорируем, если тело ответа не JSON
     }
-    throw Object.assign(new Error(errorMessage), { status: response.status });
+    if (response.status === 401 && errorCode === 'UNAUTHENTICATED' && token && sessionToken() === token) {
+      clearSessionToken(token);
+      window.dispatchEvent(new Event(sessionExpiredEvent));
+    }
+    throw Object.assign(new Error(errorMessage), { status: response.status, code: errorCode });
   }
 
   if (response.status === 204) return null;
@@ -52,17 +102,19 @@ export const santaApi = {
   getNotifications: (signal) => request('/notifications', { signal }),
   readNotification: (id) => request(`/notifications/${id}/read`, { method: 'PATCH' }),
   register: (data) => request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
-  signIn: (contact, password) => request('/auth/login', {
-    method: 'POST', body: JSON.stringify({ contact, password }),
+  signIn: (contact, password, rememberMe, proof) => request('/auth/login', {
+    method: 'POST', body: JSON.stringify({ contact, password, rememberMe, ...proof }),
   }),
   signOut: () => request('/auth/logout', { method: 'POST' }),
   // 1. ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ
   getMe: () => request('/users/me'),
-  updateMe: (data) =>
-    request('/users/me', {
+  updateMe: async ({ avatarFile, ...data }) => {
+    if (avatarFile !== undefined) data.avatar = avatarFile ? await avatarPayload(avatarFile) : null;
+    return request('/users/me', {
       method: 'PATCH',
       body: JSON.stringify(data),
-    }),
+    });
+  },
   deleteMe: () =>
     request('/users/me', {
       method: 'DELETE',

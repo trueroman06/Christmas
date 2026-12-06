@@ -16,8 +16,11 @@ if (!address) {
       SELECT notifications.email_sent_at AS deliveredAt, notifications.email_preview AS content
       FROM notifications JOIN users ON users.id = notifications.user_id
       WHERE users.email = ? AND notifications.email_preview IS NOT NULL
-      ORDER BY notifications.rowid DESC LIMIT 50
-    `).all(address);
+      UNION ALL
+      SELECT created_at AS deliveredAt, preview AS content FROM email_challenges
+      WHERE email = ? AND preview IS NOT NULL AND expires_at > ? AND attempts < 5
+      ORDER BY deliveredAt DESC LIMIT 50
+    `).all(address, address, Date.now());
     if (!emails.length) console.log('Для этого аккаунта пока нет писем в локальном ящике.');
     for (const { deliveredAt, content } of emails) {
       console.log(`\n[${new Date(deliveredAt).toISOString()}]\n${content}`);

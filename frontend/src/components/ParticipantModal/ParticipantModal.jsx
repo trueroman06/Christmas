@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { avatarSource } from '../../api/client';
 import Button from '../Button/Button';
 import Invite from '../Exchange/Invite';
 import Exclusions from '../Exchange/Exclusions';
@@ -115,7 +116,7 @@ export default function ParticipantModal({ group, onAction, onSaveWishlist, onGi
           <div className="recipient-top">
             <div><p className="recipient-tag">Твой получатель</p><h3 className="recipient-name">{group.recipient.name}</h3></div>
             <div className="recipient-avatar">
-              {group.recipient.avatar ? <img src={group.recipient.avatar} alt="" /> : <span aria-hidden="true">🎁</span>}
+              {group.recipient.avatar ? <img src={avatarSource(group.recipient.avatar)} alt="" /> : <span aria-hidden="true">🎁</span>}
             </div>
           </div>
           <WishlistDetails wishlist={group.recipient.wishlist} />

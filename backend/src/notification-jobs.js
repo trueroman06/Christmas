@@ -1,3 +1,5 @@
+import { mailTransport } from './mail.js';
+
 const emailSubjects = {
   draw: 'Жеребьёвка проведена',
   message: 'Новое анонимное сообщение',
@@ -5,36 +7,16 @@ const emailSubjects = {
 };
 
 export function emailDelivery(environment = process.env, request = fetch) {
-  const mode = environment.SANTA_EMAIL_MODE || 'capture';
-  const { RESEND_API_KEY: key, SANTA_EMAIL_FROM: from, SANTA_PUBLIC_URL: url } = environment;
-  if (!['capture', 'resend'].includes(mode)) throw new Error('SANTA_EMAIL_MODE: укажи capture или resend.');
-  if (mode === 'resend' && (!key || !from)) throw new Error('Для email нужны RESEND_API_KEY и SANTA_EMAIL_FROM.');
+  const { SANTA_PUBLIC_URL: url } = environment;
+  const send = mailTransport(environment, request);
   if (url && (!URL.canParse(url) || new URL(url).protocol !== 'https:')) {
     throw new Error('SANTA_PUBLIC_URL должен быть HTTPS-адресом.');
   }
 
-  return async (job, signal) => {
+  return (job, signal) => {
     const subject = 'Тайный Санта · ' + emailSubjects[job.type];
     const text = 'Открой приложение «Тайный Санта», чтобы посмотреть уведомление.' + (url ? '\n' + url : '');
-    if (mode === 'capture') return subject + '\n\n' + text;
-
-    const timeout = AbortSignal.timeout(10_000);
-    const response = await request('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + key,
-        'Content-Type': 'application/json',
-        'Idempotency-Key': 'santa-notification/' + job.id,
-      },
-      body: JSON.stringify({ from, to: [job.email], subject, text }),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error('Email provider returned HTTP ' + response.status);
-    }
-    await response.body?.cancel();
-    return null;
+    return send({ id: job.id, kind: 'notification', email: job.email, subject, text }, signal);
   };
 }
 

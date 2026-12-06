@@ -13,7 +13,7 @@ npm run dev
 
 Если при регистрации появился HTTP 502, закрой старый запуск через Ctrl+C и запусти `npm run dev`. В терминале должны появиться строки `Secret Santa API` и `Local`. Используй новый адрес `Local`. Путь `/api/health` на этом адресе должен вернуть `{"status":"ok"}`.
 
-Подтверждение владения почтой потребуется при подключении провайдера авторизации. Для локальной проверки используй тестовые адреса на `example.test`. Сессии хранятся во вкладках. Аккаунты, группы и история сохраняются в `backend/data/santa.sqlite`.
+По умолчанию локально можно зарегистрироваться и войти с паролем, используя адрес на `example.test`. Опция «Запомнить меня» сохраняет вход в обычном браузере на срок до 30 дней. Аккаунты, группы, фото профиля и история сохраняются в `backend/data/santa.sqlite` или по пути `SANTA_DB_PATH`.
 
 ## Как самостоятельно проверить весь обмен
 
@@ -46,25 +46,68 @@ HTTP-тесты проверяют, среди прочего, блокиров�
 
 ## Почта
 
-Режим по умолчанию `capture` формирует письма для локального просмотра в SQLite. Для реальной отправки после согласования с командой скопируй `backend/.env.example` в `backend/.env`, задай `SANTA_EMAIL_MODE=resend`, `RESEND_API_KEY` и `SANTA_EMAIL_FROM` с подтверждённым отправителем. При необходимости укажи публичный HTTPS-адрес в `SANTA_PUBLIC_URL`. Для реального обмена включи проверку владения адресом до отправки уведомлений. [Документация Resend](https://resend.com/docs/api-reference/emails/send-email)
+### Код локально
+
+Используй `backend/.env.example` как шаблон для `backend/.env`. Для проверки без отправки письма выбери `SANTA_EMAIL_MODE=capture`, раскомментируй `SANTA_AUTH_MODE=code` и запусти `npm run dev` заново. Зарегистрируй новый аккаунт или войди с паролем и открой локальный ящик.
+
+```sh
+npm run mail -- anna@example.test
+```
+
+Введи код из последнего письма. Он действует 10 минут и используется один раз. Новый можно запросить через минуту. Чтобы вернуть локальный вход без кода, убери `SANTA_AUTH_MODE=code` и перезапусти сервер.
+
+### Фото профиля
+
+Открой «Редактировать профиль», выбери JPEG, PNG или WebP до 1 МБ и нажми «Сохранить». Фото хранится в SQLite. Замена создаёт новый URL, а удаление фото или аккаунта удаляет запись из базы.
 
 Напоминание создаётся один раз за день до вручения или в сам день, если сервер пропустил предыдущий запуск. Часовой пояс по умолчанию `Asia/Qyzylorda`, настройка — `SANTA_TIME_ZONE`.
 
-## Порядок подключения Firebase
+## Развёртывание для девопсера
 
-### Публикация демо на Firebase Hosting
+### 1. Подтвердить отправителя и получить ключ Brevo
 
-В текущем репозитории React собирается в `frontend/dist`, а полноценный обмен работает через Node.js API с SQLite и собственными сессиями. Firebase Hosting может сразу опубликовать браузерное демо. Для общего обмена между устройствами нужен работающий серверный API.
-
-1. Возьми ID согласованного Firebase-проекта и проверь, что у твоего аккаунта есть право публиковать в Hosting. Инструкция ниже рассчитана на стандартный Hosting-сайт проекта. Установи Firebase CLI и войди из корня репозитория. [Firebase CLI](https://firebase.google.com/docs/cli)
+1. В Brevo открой **Settings → Senders, Domains & Dedicated IPs → Senders**, добавь адрес отправителя и введи код, пришедший на этот адрес. Скопируй этот адрес в `SANTA_EMAIL_FROM`. Для обычного Gmail Brevo может подставить адрес на своём домене при отправке. [Подтверждение отправителя](https://help.brevo.com/hc/en-us/articles/208836149) · [Подмена адреса](https://help.brevo.com/hc/en-us/articles/14925263522578)
+2. Открой **Settings → SMTP & API → API Keys & MCP → Generate API key**. Сделай обычный API-ключ, например `secret-santa-local`. Для **Restricted** выбери **Transactional email → All**, остальные разрешения оставь **None**. Скопируй значение сразу и запиши в `BREVO_API_KEY`. Пароль от аккаунта нужен только для входа в кабинет Brevo. Приложение отправляет письма через HTTPS API. [Создание ключа](https://help.brevo.com/hc/en-us/articles/209467485) · [Разрешения ключа](https://help.brevo.com/hc/en-us/articles/40158277171474)
+3. Для локальной отправки заполни в `backend/.env` четыре значения: `SANTA_EMAIL_MODE=brevo`, `SANTA_EMAIL_FROM`, `BREVO_API_KEY` и `SANTA_AUTH_CODE_SECRET`. Последний секрет сгенерируй отдельной командой и скопируй её вывод в файл.
 
    ```sh
-   npm install -g firebase-tools
-   firebase login
-   firebase projects:list
+   node -p "require('node:crypto').randomBytes(32).toString('hex')"
    ```
 
-2. Создай `firebase.json` в корне. Если файл уже есть в ветке, внеси настройки в существующую секцию `hosting`.
+4. Для проверки на отдельной локальной базе укажи `SANTA_DB_PATH=data/brevo-test.sqlite` и перезапусти `npm run dev`. Зарегистрируй два тестовых аккаунта с настоящими адресами, подтверди коды из писем и проверь повторный вход. В режиме Brevo код приходит в настоящий почтовый ящик. `npm run mail` показывает только сохранённые локальные письма. При ошибке проверь подтверждение отправителя, право ключа и статус транзакционной отправки в кабинете Brevo. [Отправка через Brevo](https://developers.brevo.com/docs/send-a-transactional-email) · [Диагностика ключа](https://help.brevo.com/hc/en-us/articles/40154654965778)
+
+### 2. Настроить API на Render
+
+Создай или открой **Web Service** с Node.js 24+. Для настройки с нуля используй корень репозитория, чтобы изменения в `backend/` и `shared/` попадали в один деплой.
+
+| Поле Render | Значение |
+| --- | --- |
+| Root Directory | Пусто, корень репозитория |
+| Build Command | `npm ci` |
+| Start Command | `npm --prefix backend start` |
+| Health Check Path | `/api/health` |
+
+Заполни **Environment** API-сервиса до выкладки. Для Render можно создать отдельный ключ Brevo и отдельный секрет для кодов.
+
+| Переменная | Значение |
+| --- | --- |
+| `SANTA_EMAIL_MODE` | `brevo` |
+| `SANTA_EMAIL_FROM` | Подтверждённый адрес отправителя |
+| `BREVO_API_KEY` | Ключ для транзакционных писем |
+| `SANTA_AUTH_CODE_SECRET` | Вывод команды генерации секрета из предыдущего шага |
+| `SANTA_PUBLIC_URL` | Публичный HTTPS-адрес сайта, например `https://christmas-8c856.web.app` |
+| `SANTA_ALLOWED_ORIGINS` | Точные адреса фронтенда через запятую, например `https://christmas-8c856.web.app,https://christmas-8c856.firebaseapp.com`. Для Hosting preview добавь его точный origin. |
+| `SANTA_DB_PATH` | Абсолютный путь к SQLite на подключённом постоянном диске, например `/var/data/santa.sqlite` |
+
+Render передаёт `PORT`, и API слушает на `0.0.0.0`. Режим Brevo автоматически требует код и для регистрации, и для входа. Пользователи со старыми сессиями войдут заново со своим текущим паролем и кодом. [Настройки Environment](https://render.com/docs/configure-environment-variables) · [Настройка Node.js](https://render.com/docs/node-version)
+
+Если текущую SQLite нужно сохранить, подготовь резервную копию до смены пути и размести её на новом диске до переключения. Постоянный диск должен быть подключён к сервису. На Render Free локальная база, включая сессии и аватары, может пропасть при остановке, рестарте или деплое. [Постоянные диски](https://render.com/docs/disks) · [Ограничения Render Free](https://render.com/docs/free)
+
+### 3. Собрать и опубликовать фронтенд на Firebase Hosting
+
+1. Проверь `https://АДРЕС_СЕРВИСА.onrender.com/api/health`. Ожидаемый ответ — HTTP 200 и `{"status":"ok"}`.
+2. Скопируй `frontend/.env.example` в `frontend/.env.production.local` или обнови существующий файл. Укажи `VITE_DEMO_MODE=false` и `VITE_API_URL=https://АДРЕС_СЕРВИСА.onrender.com/api`. Vite встраивает эти значения в публичную сборку.
+3. Используй существующий локальный `firebase.json` и проверь, что каталог Hosting — `frontend/dist`. Если файла ещё нет, создай его в корне.
 
    ```json
    {
@@ -76,33 +119,23 @@ HTTP-тесты проверяют, среди прочего, блокиров�
    }
    ```
 
-3. Задай `VITE_DEMO_MODE=true` в `frontend/.env.production.local` перед сборкой. Vite подставляет эту настройку при сборке. Из корня выполни команды по порядку.
+4. Из корня репозитория установи зависимости, собери React и опубликуй Hosting. Замени `PROJECT_ID` на ID согласованного проекта.
 
    ```sh
    npm --prefix frontend ci
-   npm test
-   npm run lint
    npm run build
-   ```
-
-4. Подставь реальный ID вместо `PROJECT_ID` и сначала опубликуй сборку в preview-канале. По выданной HTTPS-ссылке открой главную страницу, зарегистрируй вымышленный аккаунт и проверь вход по приглашению в другой вкладке того же браузера.
-
-   ```sh
-   firebase hosting:channel:deploy qa --project PROJECT_ID
-   ```
-
-5. После проверки опубликуй ту же сборку в live-канал. Открой `Hosting URL` из вывода команды. Если нужно откатить релиз, выбери предыдущую версию в истории релизов Hosting в Firebase Console. [Публикация и preview](https://firebase.google.com/docs/hosting/test-preview-deploy) · [Откат релиза](https://firebase.google.com/docs/hosting/manage-hosting-resources#roll-back)
-
-   ```sh
+   npm install -g firebase-tools
+   firebase login
    firebase deploy --only hosting --project PROJECT_ID
    ```
 
-### Подключение текущего API к опубликованному фронтенду
+   Для предварительной проверки можно сначала выполнить `firebase hosting:channel:deploy qa --project PROJECT_ID` и добавить выданный origin в `SANTA_ALLOWED_ORIGINS`. [Firebase Hosting](https://firebase.google.com/docs/hosting/quickstart) · [Preview и публикация](https://firebase.google.com/docs/hosting/test-preview-deploy)
 
-1. На согласованном сервере с Node.js 24+ запусти API как постоянно работающий сервис командой `npm --prefix backend start` из корня репозитория. Для запуска нужны каталоги `backend/` и `shared/`. API слушает `127.0.0.1:8000` по умолчанию. Настрой `SANTA_DB_PATH` на абсолютный путь на постоянном диске с правом записи для сервиса. Используй один экземпляр API и настрой резервное копирование SQLite. Постоянная работа процесса нужна и для почтовых напоминаний.
-2. Поставь перед API HTTPS-прокси, который передаёт полный путь `/api/...`, query string и заголовок `Authorization`. Если API и Hosting на разных доменах, настрой в прокси CORS для точного origin сайта, включая preflight `OPTIONS`, заголовки `Authorization` и `Content-Type` и методы `GET`, `POST`, `PATCH`, `PUT`, `DELETE`. При проверке из preview добавь и его точный origin. Текущий Node API сам CORS не обслуживает.
-3. В `frontend/.env.production.local` задай `VITE_DEMO_MODE=false` и `VITE_API_URL=https://api.example.com/api`, заменив домен на адрес API. Пересобери фронтенд и повтори публикацию Hosting. Секреты почты задай в окружении API по разделу «Почта». Переменные `VITE_*` попадают в публичную сборку.
-4. Проверь, что `GET /api/health` на домене API возвращает HTTP 200 и `{"status":"ok"}`. С URL Hosting зарегистрируй три тестовых аккаунта на разных устройствах, пройди обмен и проверь сохранение данных после перезапуска API. Для релиза с почтовыми уведомлениями проверь доставку всех трёх типов писем на контролируемые адреса. Сохрани доступность HTTPS-сайта и API минимум семь дней после дедлайна.
+### 4. Проверить опубликованный сайт
+
+1. С сайта Firebase запроси коды на два контролируемых ящика. Проверь доставку, регистрацию и повторный вход.
+2. Отметь «Запомнить меня», загрузи фото и создай тестовую группу. Открой сайт заново в обычном браузере и проверь вход. Повтори проверку группы и фото после перезапуска Render.
+3. Для полной приёмки пройди обмен с тремя аккаунтами, проверь письма о жеребьёвке, сообщении и вручении. Сохрани доступность сайта и API минимум семь дней после дедлайна.
 
 ### Переход на Firebase Auth, Firestore и Cloud Functions
 

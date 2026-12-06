@@ -118,6 +118,29 @@ export function openDatabase(path) {
         PRAGMA user_version = 3;
       `);
     }
+    if (version < 4) {
+      database.exec(`
+        ALTER TABLE users ADD COLUMN email_verified_at INTEGER;
+        ALTER TABLE sessions ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0 CHECK (email_verified IN (0, 1));
+        CREATE TABLE avatars (
+          user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          id TEXT NOT NULL UNIQUE,
+          content_type TEXT NOT NULL CHECK (content_type IN ('image/jpeg', 'image/png', 'image/webp')),
+          content BLOB NOT NULL CHECK (length(content) BETWEEN 1 AND 1048576)
+        ) STRICT;
+        CREATE TABLE email_challenges (
+          email TEXT PRIMARY KEY,
+          id TEXT NOT NULL UNIQUE,
+          purpose TEXT NOT NULL CHECK (purpose IN ('register', 'login')),
+          code_hash TEXT NOT NULL,
+          created_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          preview TEXT
+        ) STRICT;
+        PRAGMA user_version = 4;
+      `);
+    }
   });
   return database;
 }

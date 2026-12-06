@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Home from './Home';
 import ServerChats from './ServerChats';
-import { santaApi, sessionToken, setSessionToken } from './api/client';
+import { clearSessionToken, santaApi, sessionToken, setSessionToken, watchSession } from './api/client';
 import AvatarMenu from './components/AvatarMenu/AvatarMenu';
 import CreateGroupModal from './components/CreateGroupModal/CreateGroupModal';
 import Notifications from './components/Exchange/Notifications';
@@ -29,6 +29,14 @@ export default function ServerApp() {
   const { screen: target, groupId } = navigation;
   const screen = target && !user.isLoggedIn ? 'profile' : target;
 
+  useEffect(() => watchSession(() => {
+    setUser(guest);
+    setGroups([]);
+    setRoom(null);
+    setInbox(emptyInbox);
+    setError('Сессия закончилась. Войди снова.');
+  }), []);
+
   useEffect(() => {
     if (!sessionToken()) return;
     let active = true;
@@ -36,8 +44,9 @@ export default function ServerApp() {
       if (active) setUser(loggedIn(profile));
     }).catch((failure) => {
       if (!active) return;
-      if (failure.status === 401) setSessionToken(null);
-      else setError('Локальный сервер недоступен. Проверь запуск backend.');
+      if (failure.code !== 'UNAUTHENTICATED') {
+        setError(failure.status ? failure.message : 'Не удалось проверить сессию. Обнови страницу и попробуй снова.');
+      }
     }).finally(() => {
       if (active) setRestoring(false);
     });
@@ -61,13 +70,8 @@ export default function ServerApp() {
         }
       } catch (failure) {
         if (!active) return;
-        if (failure.status === 401) {
-          setSessionToken(null);
-          setUser(guest);
-          setGroups([]);
-          setRoom(null);
-          setInbox(emptyInbox);
-        } else if (screen === 'room' && failure.status === 404) {
+        if (failure.code === 'UNAUTHENTICATED') return;
+        if (screen === 'room' && failure.status === 404) {
           setRoom(null);
           setNavigation({ screen: 'groups' });
         }
@@ -98,13 +102,7 @@ export default function ServerApp() {
         if (!controller.signal.aborted) setInbox(updated);
       } catch (failure) {
         if (controller.signal.aborted) return;
-        if (failure.status === 401) {
-          setSessionToken(null);
-          setUser(guest);
-          setGroups([]);
-          setRoom(null);
-          setInbox(emptyInbox);
-        }
+        if (failure.code === 'UNAUTHENTICATED') return;
         if (screen === 'notifications') setError(failure.message);
       } finally {
         loading = false;
@@ -139,10 +137,11 @@ export default function ServerApp() {
     }
   }
 
-  function startSession(operation) {
+  function startSession(operation, rememberMe = false) {
     return perform(async () => {
-      const { token, user: profile } = await operation();
-      setSessionToken(token);
+      const { token, user: profile, challengeId } = await operation();
+      if (challengeId) return { challengeId };
+      setSessionToken(token, rememberMe);
       setInbox(emptyInbox);
       setUser(loggedIn(profile));
       go(target === 'profile' ? (inviteCode ? 'groups' : '') : target);
@@ -151,8 +150,9 @@ export default function ServerApp() {
 
   function endSession(operation) {
     return perform(async () => {
+      const token = sessionToken();
       await operation();
-      setSessionToken(null);
+      clearSessionToken(token);
       setUser(guest);
       setGroups([]);
       setRoom(null);
@@ -253,7 +253,8 @@ export default function ServerApp() {
       <Modal key={screen} isOpen={Boolean(screen) && !restoring} onClose={() => { if (!busy) go(''); }}>
         {screen === 'profile' && <AvatarMenu key={user.id || 'guest'} user={user} server busy={busy}
           onRegister={(data) => startSession(() => santaApi.register(data))}
-          onSignIn={(email, password) => startSession(() => santaApi.signIn(email, password))}
+          onSignIn={(email, password, rememberMe, proof) =>
+            startSession(() => santaApi.signIn(email, password, rememberMe, proof), rememberMe)}
           onSave={(data) => perform(async () => setUser(loggedIn(await santaApi.updateMe(data))))}
           onSignOut={() => endSession(santaApi.signOut)} onDelete={() => endSession(santaApi.deleteMe)}
           onClose={() => go('')}

@@ -2,8 +2,10 @@ import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { DrawError } from '../../shared/matching.mjs';
 import { accounts } from './accounts.js';
+import { avatars, maxAvatarSize } from './avatars.js';
 import { chats } from './chats.js';
 import { databasePath, openDatabase } from './database.js';
+import { emailAuth, emailAuthSettings } from './email-auth.js';
 import { groups } from './groups.js';
 import { emailDelivery, notificationJobs } from './notification-jobs.js';
 import { notifications } from './notifications.js';
@@ -12,12 +14,21 @@ import { ApiError, invalid } from './validation.js';
 const bodyLimit = 16 * 1024;
 const wishlistBodyLimit = 192 * 1024;
 const exclusionsBodyLimit = 1280 * 1024;
+const profileBodyLimit = 4 * Math.ceil(maxAvatarSize / 3) + bodyLimit;
 
-const allowedOrigins = new Set([
+const defaultOrigins = [
   'https://christmas-8c856.web.app',
   'https://christmas-8c856.firebaseapp.com',
   'http://localhost:5173',
-]);
+];
+const configuredOrigins = (process.env.SANTA_ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean);
+const allowedOrigins = new Set(configuredOrigins.length ? configuredOrigins : defaultOrigins);
+for (const origin of allowedOrigins) {
+  const url = URL.parse(origin);
+  if (!url || !['https:', 'http:'].includes(url.protocol) || url.origin !== origin) {
+    throw new Error('SANTA_ALLOWED_ORIGINS: укажи точные HTTP(S) origins через запятую, без пути и завершающего слэша.');
+  }
+}
 
 function corsHeaders(request) {
   const origin = request.headers.origin;
@@ -79,8 +90,9 @@ function rateLimit() {
   };
 }
 
-export function createApiServer(database, notice = notifications(database)) {
-  const account = accounts(database);
+export function createApiServer(database, notice = notifications(database), authSettings = null) {
+  const account = accounts(database, authSettings ? emailAuth(database, authSettings) : null);
+  const avatarStore = avatars(database);
   const chat = chats(database, notice);
   const group = groups(database, chat, notice);
   const hit = rateLimit();
@@ -101,7 +113,7 @@ export function createApiServer(database, notice = notifications(database)) {
         const data = await readJson(request);
         const register = route.endsWith('/register');
         const result = register ? await account.register(data) : await account.login(data);
-        return send(request, response, register ? 201 : 200, result);
+        return send(request, response, result.challengeId ? 202 : register ? 201 : 200, result);
       }
       if (!path.startsWith('/api/')) throw new ApiError(404, 'NOT_FOUND', 'Маршрут не найден.');
 
@@ -111,8 +123,22 @@ export function createApiServer(database, notice = notifications(database)) {
       }
       if (route === 'GET /api/users/me') return send(request, response, 200, authenticated(request).user);
       if (route === 'PATCH /api/users/me') {
-        const data = await readJson(request);
-        return send(request, response, 200, account.update(authenticated(request).user, data));
+        const { user } = authenticated(request);
+        const data = await readJson(request, profileBodyLimit);
+        return send(request, response, 200, account.update(user, data));
+      }
+      const avatarId = /^\/api\/avatars\/([a-f\d-]{36})$/.exec(path)?.[1];
+      if (avatarId && request.method === 'GET') {
+        const image = avatarStore.get(avatarId);
+        if (!image) throw new ApiError(404, 'AVATAR_NOT_FOUND', 'Фото недоступно.');
+        response.writeHead(200, {
+          ...corsHeaders(request),
+          'Cache-Control': 'no-store',
+          'Content-Type': image.contentType,
+          'Content-Length': image.content.length,
+          'X-Content-Type-Options': 'nosniff',
+        });
+        return response.end(image.content);
       }
       if (route === 'DELETE /api/users/me') {
         account.remove(authenticated(request));
@@ -215,13 +241,14 @@ export function createApiServer(database, notice = notifications(database)) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const authSettings = emailAuthSettings();
   const deliver = emailDelivery();
   const port = Number(process.env.PORT || 8000);
   const host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
   const database = openDatabase(databasePath());
-  const notice = notifications(database);
+  const notice = notifications(database, { verifiedEmailOnly: Boolean(authSettings) });
   const run = notificationJobs(notice, deliver);
-  const server = createApiServer(database, notice);
+  const server = createApiServer(database, notice, authSettings);
   const controller = new AbortController();
   let pending;
   let timer;

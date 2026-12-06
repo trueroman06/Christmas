@@ -1,10 +1,11 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { avatars } from './avatars.js';
 import { transaction } from './database.js';
 import { ApiError, email, password, profileFields } from './validation.js';
 
 const deriveKey = promisify(scrypt);
-const sessionDuration = 7 * 24 * 60 * 60_000;
+const day = 24 * 60 * 60_000;
 const recentLogin = 10 * 60_000;
 const dummySalt = randomBytes(16).toString('hex');
 const dummyHash = Buffer.alloc(64);
@@ -14,7 +15,8 @@ const privateProfile = (row) => ({
   id: row.id, nickname: row.nickname, contact: row.email, avatarUrl: row.avatar_url,
 });
 
-export function accounts(database) {
+export function accounts(database, authorizeEmail) {
+  const avatarStore = avatars(database);
   const transferOwnedGroups = database.prepare(`
     UPDATE groups AS owned SET owner_id = (
       SELECT members.user_id FROM members JOIN users ON users.id = members.user_id
@@ -52,11 +54,14 @@ export function accounts(database) {
   `);
   const deleteMessages = database.prepare(`DELETE FROM messages WHERE id IN (${authoredMessages})`);
 
-  function issueSession(id) {
+  function issueSession(id, rememberMe = false, verified = false) {
     const token = randomBytes(32).toString('base64url');
     const now = Date.now();
+    const duration = (rememberMe ? 30 : 7) * day;
     database.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
-    database.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').run(hashToken(token), id, now + sessionDuration, now);
+    database.prepare(`
+      INSERT INTO sessions (token_hash, user_id, expires_at, authenticated_at, email_verified) VALUES (?, ?, ?, ?, ?)
+    `).run(hashToken(token), id, now + duration, now, Number(verified));
     return token;
   }
 
@@ -65,16 +70,23 @@ export function accounts(database) {
       const contact = email(data.contact);
       const secret = password(data.password);
       const { nickname, avatarUrl } = profileFields(data);
+      const findUser = database.prepare('SELECT id FROM users WHERE email = ?');
+      if (findUser.get(contact)) throw new ApiError(409, 'EMAIL_IN_USE', 'Профиль с такой почтой уже есть.');
+      const proof = await authorizeEmail?.(contact, 'register', data);
+      if (proof?.challengeId) return proof;
       const salt = randomBytes(16).toString('hex');
       const hash = (await deriveKey(secret, salt, 64)).toString('hex');
       return transaction(database, () => {
-        if (database.prepare('SELECT id FROM users WHERE email = ?').get(contact)) {
+        if (findUser.get(contact)) {
           throw new ApiError(409, 'EMAIL_IN_USE', 'Профиль с такой почтой уже есть.');
         }
+        proof?.consume();
         const id = randomUUID();
-        database.prepare('INSERT INTO users (id, email, nickname, avatar_url, salt, password_hash) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(id, contact, nickname, avatarUrl, salt, hash);
-        return { token: issueSession(id), user: { id, nickname, contact, avatarUrl } };
+        database.prepare(`
+          INSERT INTO users (id, email, nickname, avatar_url, salt, password_hash, email_verified_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(id, contact, nickname, avatarUrl, salt, hash, proof ? Date.now() : null);
+        return { token: issueSession(id, false, Boolean(proof)), user: { id, nickname, contact, avatarUrl } };
       });
     },
 
@@ -87,11 +99,18 @@ export function accounts(database) {
       if (!timingSafeEqual(stored, supplied) || !user) {
         throw new ApiError(401, 'INVALID_CREDENTIALS', 'Неверная почта или пароль.');
       }
+      const proof = await authorizeEmail?.(contact, 'login', data);
+      if (proof?.challengeId) return proof;
       return transaction(database, () => {
-        if (!database.prepare('SELECT id FROM users WHERE id = ?').get(user.id)) {
+        const current = database.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+        if (!current) {
           throw new ApiError(401, 'INVALID_CREDENTIALS', 'Неверная почта или пароль.');
         }
-        return { token: issueSession(user.id), user: privateProfile(user) };
+        proof?.consume();
+        if (proof && current.email_verified_at === null) {
+          database.prepare('UPDATE users SET email_verified_at = ? WHERE id = ?').run(Date.now(), user.id);
+        }
+        return { token: issueSession(user.id, data.rememberMe === true, Boolean(proof)), user: privateProfile(current) };
       });
     },
 
@@ -100,17 +119,23 @@ export function accounts(database) {
       const session = token && database.prepare(`
         SELECT users.*, sessions.token_hash, sessions.authenticated_at FROM sessions
         JOIN users ON users.id = sessions.user_id
-        WHERE token_hash = ? AND expires_at > ? AND users.placeholder_group IS NULL
-      `).get(hashToken(token), Date.now());
+        WHERE token_hash = ? AND expires_at > ? AND users.placeholder_group IS NULL AND sessions.email_verified >= ?
+      `).get(hashToken(token), Date.now(), Number(Boolean(authorizeEmail)));
       if (!session) throw new ApiError(401, 'UNAUTHENTICATED', 'Войди в аккаунт.');
       return { user: privateProfile(session), tokenHash: session.token_hash, authenticatedAt: session.authenticated_at };
     },
 
     update(user, data) {
-      const fields = profileFields(data, user);
-      database.prepare('UPDATE users SET nickname = ?, avatar_url = ? WHERE id = ?')
-        .run(fields.nickname, fields.avatarUrl, user.id);
-      return { ...user, ...fields };
+      return transaction(database, () => {
+        const current = database.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+        if (!current) throw new ApiError(401, 'UNAUTHENTICATED', 'Войди в аккаунт.');
+        const fields = profileFields(data, privateProfile(current));
+        if (data.avatar !== undefined) fields.avatarUrl = avatarStore.replace(user.id, data.avatar);
+        else if (data.avatarUrl != null) avatarStore.replace(user.id, null);
+        database.prepare('UPDATE users SET nickname = ?, avatar_url = ? WHERE id = ?')
+          .run(fields.nickname, fields.avatarUrl, user.id);
+        return { ...user, ...fields };
+      });
     },
 
     logout(session) {
@@ -135,6 +160,7 @@ export function accounts(database) {
           replaceReceiver.run(placeholder, groupId, id);
           archive.run(now, groupId);
         }
+        database.prepare('DELETE FROM email_challenges WHERE email = ?').run(session.user.contact);
         database.prepare('DELETE FROM users WHERE id = ?').run(id);
       });
     },

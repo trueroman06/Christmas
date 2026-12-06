@@ -32,7 +32,8 @@ export function password(value) {
 
 export function profileFields({ nickname, avatarUrl }, current = {}) {
   const name = text(nickname ?? current.nickname, 'Имя', 60);
-  const avatar = text(avatarUrl ?? current.avatarUrl ?? '', 'Аватар', 1000, true);
+  if (avatarUrl == null) return { nickname: name, avatarUrl: current.avatarUrl ?? '' };
+  const avatar = text(avatarUrl, 'Аватар', 1000, true);
   if (avatar && !URL.canParse(avatar)) invalid('Введи корректную ссылку на аватар.');
   if (avatar && !['http:', 'https:'].includes(new URL(avatar).protocol)) {
     invalid('Ссылка на аватар должна начинаться с http или https.');
